@@ -28,11 +28,13 @@ interface Props {
 }
 
 const SAVE_DELAY = 800;
+const REINTENTOS = [2000, 5000, 10000];
 
 export const MandalaView: React.FC<Props> = ({ showToast }) => {
   const [mandala, setMandala] = useState<Mandala>(() => cloneSeed());
   const [cargado, setCargado] = useState(false);
-  const [errorCarga, setErrorCarga] = useState(false);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
   const listo = useRef(false); // hasta leer Firestore no se edita: así nunca se pisa lo guardado con el Mandala inicial
   const [modal, setModal] = useState<{ pilarId: string; casillaId?: string | null } | null>(null);
   const [vista, setVista] = useState<'grilla' | 'pilares'>(() =>
@@ -44,23 +46,33 @@ export const MandalaView: React.FC<Props> = ({ showToast }) => {
   const hoy = todayLocal();
 
   useEffect(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const unsub = subscribeMandala(
       (m) => {
         listo.current = true;
         setCargado(true);
-        setErrorCarga(false);
+        setErrorCarga(null);
         if (!dirty.current) {
           latest.current = m;
           setMandala(m);
         }
       },
-      () => {
-        setErrorCarga(true);
-        showToast?.('No se pudo leer el Mandala. Probá de nuevo en un rato.');
+      (err) => {
+        const code = (err as { code?: string }).code || err.message || 'desconocido';
+        setErrorCarga(code);
+        // Reintenta solo 3 veces (2, 5 y 10 segundos); después queda el botón "Reintentar"
+        if (intento < REINTENTOS.length) {
+          retryTimer = setTimeout(() => setIntento((n) => n + 1), REINTENTOS[intento]);
+        } else {
+          showToast?.(`No se pudo leer el Mandala (${code})`);
+        }
       }
     );
-    return () => unsub();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      unsub();
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, [intento]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const flush = useCallback(async () => {
     if (timer.current) clearTimeout(timer.current);
@@ -98,11 +110,23 @@ export const MandalaView: React.FC<Props> = ({ showToast }) => {
 
   return (
     <div className={`max-w-6xl mx-auto px-4 py-4 sm:py-6 space-y-6 ${cargado ? '' : 'pointer-events-none opacity-60'}`} aria-busy={!cargado}>
+      {!cargado && errorCarga && (
+        <div className="pointer-events-auto rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3 flex flex-wrap items-center justify-between gap-2" role="alert">
+          <p className="text-sm text-rose-200">
+            No se pudo leer el Mandala, así que no se puede editar todavía.{' '}
+            <span className="text-rose-300/80 text-xs">Código: {errorCarga}{intento < REINTENTOS.length ? ' · reintentando…' : ''}</span>
+          </p>
+          <button type="button" onClick={() => setIntento((n) => Math.max(n + 1, REINTENTOS.length))} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500 text-white">
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {/* Objetivo y pilar de hoy */}
       <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
         <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide font-bold text-zinc-500">
           <Target className="w-3.5 h-3.5" /> Objetivo · {nombreMes(mandala.mes)}
-          {!cargado && <span className="normal-case font-normal text-zinc-600">· {errorCarga ? 'no se pudo leer, no se puede editar' : 'cargando…'}</span>}
+          {!cargado && !errorCarga && <span className="normal-case font-normal text-zinc-600">· cargando…</span>}
         </div>
         <input
           value={mandala.objetivo}
