@@ -7,6 +7,7 @@ import {
   Compass,
   LayoutPanelTop,
   KanbanSquare,
+  LayoutGrid,
   DollarSign,
   FileText,
   Send,
@@ -65,6 +66,7 @@ export const SECTORS: Sector[] = [
     items: [
       { label: 'Hoy', path: '/hoy', icon: Calendar, match: (p) => is('/hoy', '/agenda')(p) || p.startsWith('/agenda/') },
       { label: 'Semana', path: '/semana', icon: Target, match: starts('/semana', '/misiones') },
+      { label: 'Objetivos', path: '/objetivos', icon: LayoutGrid, match: starts('/objetivos', '/mandala') },
       { label: 'Calendario', path: '/calendario', icon: CalendarDays, match: starts('/calendario', '/calendar') },
       { label: 'Modo foco', path: '/foco', icon: Sparkles, match: starts('/foco', '/focus') },
       { label: 'Reportes', path: '/reportes', icon: BarChart3, match: starts('/reportes', '/revision-semanal') },

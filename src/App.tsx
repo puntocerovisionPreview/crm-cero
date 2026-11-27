@@ -238,6 +238,7 @@ const CerebroUnifiedView = React.lazy(() => import('./views/CerebroUnifiedView')
 const AjustesView = React.lazy(() => import('./views/AjustesView').then((m) => ({ default: m.AjustesView })));
 const NewPaymentView = React.lazy(() => import('./views/NewPaymentView').then((m) => ({ default: m.NewPaymentView })));
 const AgreementEditorView = React.lazy(() => import('./views/AgreementEditorView').then((m) => ({ default: m.AgreementEditorView })));
+const MandalaView = React.lazy(() => import('./views/MandalaView').then((m) => ({ default: m.MandalaView })));
 const SemanaView = React.lazy(() => import('./views/SemanaView').then((m) => ({ default: m.SemanaView })));
 const PersonalFinanceLayout = React.lazy(() => import('./views/personal-finance/PersonalFinanceLayout').then((m) => ({ default: m.PersonalFinanceLayout })));
 const PersonalFinanceOverviewView = React.lazy(() => import('./views/personal-finance/PersonalFinanceOverviewView').then((m) => ({ default: m.PersonalFinanceOverviewView })));
@@ -3238,6 +3239,15 @@ export default function App() {
       };
     }
 
+    if (path === '/objetivos' || path === '/mandala') {
+      return {
+        title: 'Objetivos',
+        subtitle: 'Mandala del mes: pilares, casillas y tareas',
+        breadcrumbs: [{ label: 'Objetivos' }],
+        showBackButton: false,
+      };
+    }
+
     if (path === '/reportes') {
       return {
         title: 'Reportes',
@@ -3684,6 +3694,10 @@ export default function App() {
           showToast={showToast}
         />
       );
+    }
+
+    if (path === '/objetivos' || path === '/mandala') {
+      return <MandalaView showToast={(msg) => showToast(msg)} />;
     }
 
     if (path === '/reportes') {
