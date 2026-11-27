@@ -21,3 +21,8 @@ export function subscribeMandala(onChanged: (m: Mandala, exists: boolean) => voi
 export async function saveMandala(m: Mandala): Promise<void> {
   await setDoc(ref(), deepSanitize({ ...m, updatedAt: new Date().toISOString() }));
 }
+
+/** El mes cerrado queda guardado como historial (settings/mandala_YYYY-MM) */
+export async function saveMandalaHistorial(m: Mandala): Promise<void> {
+  await setDoc(doc(db, 'settings', `mandala_${m.mes}`), deepSanitize({ ...m, cerradoAt: new Date().toISOString() }));
+}

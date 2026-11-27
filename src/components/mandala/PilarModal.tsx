@@ -10,10 +10,12 @@ import {
   casillasHechas,
   removeTarea,
   setPilarNombre,
+  sugerenciasPendientes,
   toggleTarea,
   updateCasilla,
   updateTarea,
 } from '../../mandala/core';
+import { SUGERENCIAS } from '../../mandala/sugerencias';
 
 interface Props {
   pilar: MandalaPilar;
@@ -140,6 +142,7 @@ const CasillaCard: React.FC<{
 }> = ({ pilar, casilla: c, abierta, onToggle, onApply, cardRef }) => {
   const [nueva, setNueva] = useState('');
   const av = avanceCasilla(c);
+  const sugeridas = sugerenciasPendientes(c, SUGERENCIAS);
   const estado = ESTADOS.find((e) => e.id === c.estado)!;
   const agregar = () => {
     if (!nueva.trim()) return;
@@ -244,6 +247,22 @@ const CasillaCard: React.FC<{
                 <Plus className="w-4 h-4" />
               </button>
             </div>
+            {sugeridas.length > 0 && (
+              <div className="mt-2">
+                <span className="text-[11px] text-zinc-500">Sugeridas (tocá para sumar):</span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {sugeridas.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => onApply((m) => addTarea(m, pilar.id, c.id, s))}
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-dashed border-zinc-700 text-zinc-400 hover:text-zinc-100 hover:border-zinc-500"
+                    >
+                      <Plus className="w-3 h-3" /> {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <label className="block">

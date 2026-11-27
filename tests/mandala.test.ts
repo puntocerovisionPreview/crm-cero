@@ -12,6 +12,8 @@ import {
   toggleTarea,
   updateCasilla,
 } from '../src/mandala/core';
+import { cerrarMes, mesSiguiente, nombreMes, siguienteTarea, sugerenciasPendientes } from '../src/mandala/core';
+import { SUGERENCIAS } from '../src/mandala/sugerencias';
 import { parseRoute } from '../src/utils/router';
 import { sectorForPath } from '../src/utils/sectors';
 
@@ -77,5 +79,45 @@ describe('Mandala (Mi día → Objetivos)', () => {
     expect(parseRoute('/objetivos').name).toBe('objetivos');
     expect(parseRoute('/mandala').path).toBe('/objetivos');
     expect(sectorForPath('/objetivos')?.key).toBe('dia');
+  });
+
+  it('¿qué hago ahora?: primero el pilar de hoy y sus tareas de Hoy', () => {
+    const m = setPilarDeHoy(cloneSeed(), 'ingresos', '2026-12-01');
+    const s = siguienteTarea(m, '2026-12-01')!;
+    expect(s.pilar.id).toBe('ingresos');
+    expect(s.tarea?.anillo).toBe('hoy');
+    const otra = siguienteTarea(m, '2026-12-01', [s.tarea!.id])!;
+    expect(otra.tarea?.id).not.toBe(s.tarea!.id);
+  });
+
+  it('¿qué hago ahora?: sin pilar de hoy va al más atrasado, y si no hay tareas propone definirlas', () => {
+    let m = cloneSeed();
+    m = toggleTarea(m, 'marca', 'marca-1', 'marca-1-t1');
+    const s = siguienteTarea(m, '2026-12-01')!;
+    expect(s.pilar.id).not.toBe('marca');
+    const soloEquipo = { ...cloneSeed(), pilares: cloneSeed().pilares.map((p) => ({ ...p, casillas: p.casillas.map((c) => ({ ...c, tareas: [] })) })) };
+    const def = siguienteTarea(soloEquipo, '2026-12-01')!;
+    expect(def.tarea).toBeNull();
+  });
+
+  it('sugeridas: cada casilla tiene y no repite lo ya cargado', () => {
+    const m = cloneSeed();
+    m.pilares.forEach((p) => p.casillas.forEach((c) => expect(SUGERENCIAS[c.id]?.length).toBeGreaterThan(0)));
+    const c = m.pilares.find((p) => p.id === 'captacion')!.casillas[0];
+    expect(sugerenciasPendientes(c, SUGERENCIAS)).not.toContain('Lista de ex clientes web');
+  });
+
+  it('cerrar el mes deja solo lo pendiente, sin anillos, en el mes siguiente', () => {
+    let m = cloneSeed();
+    m = toggleTarea(m, 'ingresos', 'ingresos-3', 'ingresos-3-t1');
+    m = setPilarDeHoy(m, 'oferta', '2026-12-31');
+    const n = cerrarMes(m);
+    expect(n.mes).toBe('2027-01');
+    expect(n.pilarDeHoy).toBeNull();
+    const tareas = n.pilares.flatMap((p) => p.casillas.flatMap((c) => c.tareas));
+    expect(tareas.some((t) => t.hecha)).toBe(false);
+    expect(tareas.every((t) => !t.anillo)).toBe(true);
+    expect(mesSiguiente('2027-05')).toBe('2027-06');
+    expect(nombreMes('2026-12')).toBe('Diciembre 2026');
   });
 });

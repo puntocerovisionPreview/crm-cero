@@ -118,3 +118,86 @@ export function excesoAnillo(m: Mandala, anillo: Anillo): number {
   const pendientes = diana(m)[anillo].filter((x) => !x.tarea.hecha).length;
   return Math.max(0, pendientes - limite);
 }
+
+// ---------- ¿Qué hago ahora? ----------
+
+const RANGO_ANILLO = (a?: Anillo | null) => (a === 'hoy' ? 0 : a === 'semana' ? 1 : a === 'mes' ? 2 : 3);
+
+export interface Siguiente {
+  pilar: MandalaPilar;
+  casilla: MandalaCasilla;
+  /** Sin tarea: la casilla todavía no tiene tareas y hay que definirlas */
+  tarea: MandalaTarea | null;
+}
+
+/**
+ * Una sola cosa para hacer: primero el pilar de hoy; si no hay, el pilar que va más atrasado.
+ * Dentro del pilar, las tareas pendientes de Hoy, después Semana, Mes y sin anillo.
+ * Si el pilar no tiene tareas pendientes, propone definir tareas en una casilla vacía.
+ * `saltear` son ids de tareas o casillas ya descartadas con "Otra".
+ */
+export function siguienteTarea(m: Mandala, hoy: string, saltear: string[] = []): Siguiente | null {
+  const skip = new Set(saltear);
+  const hoyId = pilarDeHoyId(m, hoy);
+  const orden = m.pilares
+    .map((p, i) => ({ p, i, pct: avancePilar(p).pct }))
+    .sort((a, b) => (a.p.id === hoyId ? -1 : b.p.id === hoyId ? 1 : a.pct - b.pct || a.i - b.i))
+    .map((x) => x.p);
+  for (const pilar of orden) {
+    const pendientes = pilar.casillas
+      .flatMap((casilla) => casilla.tareas.filter((t) => !t.hecha && !skip.has(t.id)).map((tarea) => ({ casilla, tarea })))
+      .sort((a, b) => RANGO_ANILLO(a.tarea.anillo) - RANGO_ANILLO(b.tarea.anillo));
+    if (pendientes.length) return { pilar, casilla: pendientes[0].casilla, tarea: pendientes[0].tarea };
+    const vacia = pilar.casillas.find((c) => c.estado !== 'hecha' && c.tareas.length === 0 && !skip.has(c.id));
+    if (vacia) return { pilar, casilla: vacia, tarea: null };
+  }
+  return null;
+}
+
+/** Tareas pendientes de un pilar, en el orden de "¿qué hago ahora?" */
+export function pendientesDelPilar(p: MandalaPilar): { casilla: MandalaCasilla; tarea: MandalaTarea }[] {
+  return p.casillas
+    .flatMap((casilla) => casilla.tareas.filter((t) => !t.hecha).map((tarea) => ({ casilla, tarea })))
+    .sort((a, b) => RANGO_ANILLO(a.tarea.anillo) - RANGO_ANILLO(b.tarea.anillo));
+}
+
+// ---------- Tareas sugeridas ----------
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+/** Las sugeridas de una casilla que todavía no están cargadas como tarea */
+export function sugerenciasPendientes(c: MandalaCasilla, sugerencias: Record<string, string[]>): string[] {
+  const ya = new Set(c.tareas.map((t) => norm(t.texto)));
+  return (sugerencias[c.id] || []).filter((s) => !ya.has(norm(s)));
+}
+
+// ---------- Cierre de mes ----------
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+export function mesSiguiente(mes: string): string {
+  const [y, mm] = mes.split('-').map(Number);
+  return mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, '0')}`;
+}
+
+export function nombreMes(mes: string): string {
+  const [y, mm] = mes.split('-').map(Number);
+  const n = MESES[(mm || 1) - 1] || mes;
+  return `${n.charAt(0).toUpperCase()}${n.slice(1)} ${y}`;
+}
+
+/**
+ * Pasa al mes siguiente: quedan los pilares, las casillas (con su estado y "listo cuando")
+ * y solo las tareas pendientes, sin anillo (la Diana se arma de nuevo). El mes cerrado se guarda aparte.
+ */
+export function cerrarMes(m: Mandala): Mandala {
+  return {
+    mes: mesSiguiente(m.mes),
+    objetivo: m.objetivo,
+    pilarDeHoy: null,
+    pilares: m.pilares.map((p) => ({
+      ...p,
+      casillas: p.casillas.map((c) => ({ ...c, tareas: c.tareas.filter((t) => !t.hecha).map((t) => ({ ...t, anillo: null })) })),
+    })),
+  };
+}

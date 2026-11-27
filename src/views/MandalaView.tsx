@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Grid3x3, LayoutGrid, Sun, Target } from 'lucide-react';
+import { CalendarCheck, Check, Grid3x3, LayoutGrid, Sun, Target } from 'lucide-react';
 import { Anillo, Mandala, MandalaPilar } from '../mandala/types';
 import {
   LIMITE_ANILLO,
@@ -7,7 +7,10 @@ import {
   avanceCasilla,
   avancePilar,
   casillasHechas,
+  cerrarMes,
   cloneSeed,
+  mesSiguiente,
+  nombreMes,
   diana,
   excesoAnillo,
   pilarDeHoyId,
@@ -15,7 +18,8 @@ import {
   setPilarDeHoy,
   toggleTarea,
 } from '../mandala/core';
-import { saveMandala, subscribeMandala } from '../mandala/store';
+import { saveMandala, saveMandalaHistorial, subscribeMandala } from '../mandala/store';
+import { QueHagoAhora } from '../components/mandala/QueHagoAhora';
 import { PilarModal } from '../components/mandala/PilarModal';
 import { todayLocal } from '../utils/dates';
 
@@ -97,7 +101,7 @@ export const MandalaView: React.FC<Props> = ({ showToast }) => {
       {/* Objetivo y pilar de hoy */}
       <section className="rounded-3xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-5">
         <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide font-bold text-zinc-500">
-          <Target className="w-3.5 h-3.5" /> Objetivo del mes
+          <Target className="w-3.5 h-3.5" /> Objetivo · {nombreMes(mandala.mes)}
           {!cargado && <span className="normal-case font-normal text-zinc-600">· {errorCarga ? 'no se pudo leer, no se puede editar' : 'cargando…'}</span>}
         </div>
         <input
@@ -138,6 +142,9 @@ export const MandalaView: React.FC<Props> = ({ showToast }) => {
             );
           })}
         </div>
+        <div className="mt-4">
+          <QueHagoAhora mandala={mandala} hoy={hoy} onApply={apply} onOpen={(pilarId, casillaId) => setModal({ pilarId, casillaId })} />
+        </div>
       </section>
 
       {/* Mandala */}
@@ -170,6 +177,32 @@ export const MandalaView: React.FC<Props> = ({ showToast }) => {
           ))}
         </div>
         <p className="mt-2 text-xs text-zinc-500">Se arma sola: en cada tarea del pop-up elegís Hoy, Semana o Mes.</p>
+      </section>
+
+      {/* Cierre de mes */}
+      <section className="rounded-2xl border border-zinc-800 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-extrabold text-zinc-100">Cerrar {nombreMes(mandala.mes)}</h2>
+          <p className="text-xs text-zinc-500">Guarda este mes como historial y arma {nombreMes(mesSiguiente(mandala.mes))} con lo pendiente.</p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const sig = nombreMes(mesSiguiente(latest.current.mes));
+            if (!window.confirm(`¿Cerrar ${nombreMes(latest.current.mes)}? Se guarda como historial y pasás a ${sig} con las tareas pendientes (sin Hoy/Semana/Mes).`)) return;
+            try {
+              await saveMandalaHistorial(latest.current);
+              apply((m) => cerrarMes(m));
+              showToast?.(`Listo: arrancó ${sig}`);
+            } catch (err) {
+              console.warn('cerrar mes error:', err);
+              showToast?.('No se pudo cerrar el mes');
+            }
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-zinc-700 text-zinc-200 hover:border-zinc-500"
+        >
+          <CalendarCheck className="w-4 h-4" /> Cerrar el mes
+        </button>
       </section>
 
       {pilarModal && (

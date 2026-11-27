@@ -49,6 +49,7 @@ import { TodayFocusBanner } from '../components/TodayFocusBanner';
 import { DailyRoutineCard } from '../components/DailyRoutineCard';
 import { ProspectingTodayCard } from '../components/ProspectingTodayCard';
 import { ContentTodayCard } from '../components/ContentTodayCard';
+import { MandalaHoyCard } from '../components/mandala/MandalaHoyCard';
 import { WeeklyGoalsWidget } from '../components/WeeklyGoalsWidget';
 import { ItemDetailModal } from '../components/ItemDetailModal';
 import { MorningBriefingCard } from '../components/MorningBriefingCard';
@@ -660,6 +661,7 @@ export const AgendaView: React.FC<Props> = ({
               onOpenFocus={() => onNavigate && onNavigate('/foco')}
             />
             <DailyRoutineCard />
+            <MandalaHoyCard onNavigate={onNavigate} />
             <ContentTodayCard onNavigate={onNavigate} />
             <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
 
@@ -1135,6 +1137,7 @@ export const AgendaView: React.FC<Props> = ({
                   onOpenFocus={() => onNavigate && onNavigate('/foco')}
                 />
                 <DailyRoutineCard />
+                <MandalaHoyCard onNavigate={onNavigate} />
                 <ContentTodayCard onNavigate={onNavigate} />
                 <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
 
@@ -1774,6 +1777,7 @@ export const AgendaView: React.FC<Props> = ({
                   onOpenFocus={() => onNavigate && onNavigate('/foco')}
                 />
                 <DailyRoutineCard />
+                <MandalaHoyCard onNavigate={onNavigate} />
                 <ContentTodayCard onNavigate={onNavigate} />
                 <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
 
