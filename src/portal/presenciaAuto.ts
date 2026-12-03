@@ -115,7 +115,7 @@ export function temasParaEmpezar(p: Project, today: string): TemaPlantilla[] {
   if (!inicio || p.pafPlanLibre || (p.pafEtapa && p.pafEtapa !== 'presencia')) return [];
   const semana = semanaDelPrograma(inicio, today);
   return temasDelAlcance(p.pafAlcance || [], 'presencia')
-    .filter((t) => !p.pafTemas?.[t.id]?.empezado && (SEMANA_SUGERIDA[t.id] ?? 99) <= semana);
+    .filter((t) => !p.pafTemas?.[t.id]?.empezado && !p.pafTemas?.[t.id]?.omitido && (SEMANA_SUGERIDA[t.id] ?? 99) <= semana);
 }
 
 /** Temas empezados cuyo trabajo tuyo todavía no está en tu agenda */
@@ -143,4 +143,26 @@ export function accesosDemorados(p: Project, today: string, plazo = 5): AccesoPl
     const e = estadoAcceso(p, a.id);
     return e.estado === 'pedido' && !!e.fecha && dias(e.fecha, today) > plazo;
   });
+}
+
+/**
+ * Meses del programa desde el día en que arrancó (no meses del calendario):
+ * si arrancó el 2/12, el mes 1 va del 2/12 al 1/1. Siempre al menos 3 (lo que dura PAF) y hasta cubrir `hasta`.
+ */
+export function mesesDelPrograma(arranque: string, hasta: string, minimo = 3): { n: number; desde: string; hasta: string }[] {
+  const [y, m, d] = arranque.split('-').map(Number);
+  const fecha = (meses: number, dias = 0) => {
+    // Mismo día del mes siguiente (si no existe, el último del mes), menos `dias`
+    const base = new Date(y, m - 1 + meses, 1, 12);
+    const ultimo = new Date(base.getFullYear(), base.getMonth() + 1, 0, 12).getDate();
+    base.setDate(Math.min(d, ultimo) - dias);
+    return base.toLocaleDateString('en-CA');
+  };
+  const out: { n: number; desde: string; hasta: string }[] = [];
+  for (let i = 0; i < 18; i++) {
+    const p = { n: i + 1, desde: fecha(i), hasta: fecha(i + 1, 1) };
+    if (i >= minimo && p.desde > hasta) break;
+    out.push(p);
+  }
+  return out;
 }

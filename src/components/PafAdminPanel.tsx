@@ -99,7 +99,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const setSection = (s: Section) => { setSectionState(s); try { localStorage.setItem('paf_panel_seccion', s); } catch { /* sin almacenamiento */ } };
   const [adding, setAdding] = useState<Adding>(null);
   // Lo de todos los días es la caja de novedad; el resto queda a un toque, sin ocupar lugar
-  const [masOpciones, setMasOpciones] = useState(() => { try { return localStorage.getItem('paf_panel_mas') === '1'; } catch { return false; } });
+  // Los atajos se ven siempre, salvo que Juan los oculte (antes nacían ocultos y no se encontraban)
+  const [masOpciones, setMasOpciones] = useState(() => { try { return localStorage.getItem('paf_panel_mas') !== '0'; } catch { return true; } });
   const toggleMas = () => setMasOpciones((v) => { try { localStorage.setItem('paf_panel_mas', v ? '0' : '1'); } catch { /* sin almacenamiento */ } return !v; });
   // Tareas con textos viejos (ej. "Marcar tus 3 proyectos favoritos"): se pasan a la versión actual
   useEffect(() => {
@@ -148,7 +149,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       <button type="button" onClick={toggleMas} aria-expanded={masOpciones || !!adding}
         className="flex w-full items-center gap-2 text-left text-[11px] font-semibold text-zinc-500 hover:text-zinc-300">
         <span className="h-px flex-1 bg-zinc-800" aria-hidden />
-        {masOpciones || adding ? 'Ocultar el resto' : 'Algo más armado: reunión, acuerdos, acceso, foco, reporte'}
+        {masOpciones || adding ? 'Ocultar los atajos' : 'Agregar algo a su portal: bloque, anuncio, tarea, reunión, entrega…'}
         <span className="h-px flex-1 bg-zinc-800" aria-hidden />
       </button>
 

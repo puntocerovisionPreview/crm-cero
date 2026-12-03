@@ -48,9 +48,10 @@ export const PafHitosCard: React.FC<{
     republishIfPublished({ ...project, ...updates }, meetings).catch((e: Error) => setError(e.message));
   };
   const confirmar = (n: number) => {
-    if (!evidencia.trim()) return;
+    // La nota es opcional: si no escribís nada, queda "Lo marcó Juan"
+    const nota = evidencia.trim() || 'Lo marcó Juan';
     hapticFeedback.success();
-    save(confirmarHito(todos, n, evidencia, etapa), `Hito confirmado: ${PRESENCIA_HITOS[n - 1]} — ${evidencia.trim()}`);
+    save(confirmarHito(todos, n, nota, etapa), `Hito confirmado: ${PRESENCIA_HITOS[n - 1]} — ${nota}`);
     // Si era el hito actual, pasa al siguiente
     if (hito <= n && n < PRESENCIA_HITOS.length) onSetHito(n + 1);
     setAbierto(null); setEvidencia('');
@@ -61,7 +62,7 @@ export const PafHitosCard: React.FC<{
       <div className="flex items-start gap-2">
         <div className="flex-1">
           <h3 className="text-xs font-bold text-zinc-100">Avance · {hechos.length} de {PRESENCIA_HITOS.length} hitos completados</h3>
-          <p className="text-[11px] text-zinc-500">Se cuenta por los hitos que confirmás, no por la fecha. La evidencia queda solo para vos.</p>
+          <p className="text-[11px] text-zinc-500">Se cuenta por los hitos que marcás vos, no por la fecha. Podés marcar o desmarcar cualquiera, en el orden que quieras.</p>
         </div>
         <label className="shrink-0 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
           <input type="checkbox" checked={mostrarAvance} onChange={(e) => onToggleAvance(e.target.checked)} />Que lo vea
@@ -88,9 +89,9 @@ export const PafHitosCard: React.FC<{
                     : <p className="text-[10px] text-zinc-500">Se completa cuando: {PRESENCIA_HITO_INFO[i].seCompleta}</p>}
                   {abierto === n && (
                     <div className="mt-2 space-y-1.5">
-                      <input autoFocus className={input} value={evidencia} maxLength={300} placeholder="Evidencia (ej. Kit revisado y foco aprobado en la reunión del 12/11)" onChange={(e) => setEvidencia(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && confirmar(n)} />
+                      <input autoFocus className={input} value={evidencia} maxLength={300} placeholder="Nota opcional (ej. Kit aprobado en la reunión del 12/11)" onChange={(e) => setEvidencia(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && confirmar(n)} />
                       <div className="flex gap-2">
-                        <button type="button" disabled={!evidencia.trim()} onClick={() => confirmar(n)} className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-300 disabled:opacity-50">Confirmar hito</button>
+                        <button type="button" onClick={() => confirmar(n)} className="rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-300 disabled:opacity-50">Confirmar hito</button>
                         <button type="button" onClick={() => { setAbierto(null); setEvidencia(''); }} className="text-[11px] text-zinc-400">Cancelar</button>
                       </div>
                     </div>

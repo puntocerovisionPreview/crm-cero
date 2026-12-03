@@ -83,8 +83,9 @@ export function getEffectiveDates(project: Partial<Project>): {
   isAutoPafDeadline: boolean;
 } {
   const fallback = project.createdAt ? project.createdAt.slice(0, 10) : getTodayString();
-  const startDate = project.startDate || project.pafStartDate || fallback;
   const isPaf = isPafProject(project);
+  // PAF: manda la fecha en que arrancó el programa (la que Juan corrige en la ficha), no la del primer contacto
+  const startDate = (isPaf ? project.pafStartDate || project.startDate : project.startDate || project.pafStartDate) || fallback;
 
   let deliveryDate = project.deliveryDate;
   let isAutoPafDeadline = false;

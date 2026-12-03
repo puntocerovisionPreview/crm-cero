@@ -277,6 +277,8 @@ export interface TemaEstado {
   /** Cuándo se sumó a tu agenda lo tuyo de este tema (YYYY-MM-DD) */
   agendado?: string;
   checks?: boolean[];
+  /** Juan decidió que este tema no aplica a este cliente: no se le pide ni se cuenta como pendiente */
+  omitido?: boolean;
 }
 export type TemaFase = 'sin_empezar' | 'en_curso' | 'esperando' | 'completo';
 export const TEMA_FASE_LABEL: Record<TemaFase, string> = { sin_empezar: 'Sin empezar', en_curso: 'En curso', esperando: 'Esperando al cliente', completo: 'Completo' };
@@ -287,6 +289,7 @@ export function faseDelTema(
   tareas: { tema?: TemaId; estado: string; responsable?: PafResponsable }[]
 ): TemaFase {
   const checks = estado?.checks || [];
+  if (estado?.omitido) return 'completo';
   if (tema.completoCuando.length && tema.completoCuando.every((_, i) => checks[i])) return 'completo';
   if (!estado?.empezado) return 'sin_empezar';
   const delTema = tareas.filter((t) => t.tema === tema.id);

@@ -9,7 +9,7 @@ import { republishIfPublished } from '../portal/store';
 import { getTodayString } from '../utils/storage';
 import { hapticFeedback } from '../utils/haptics';
 import { PafPlanAuto } from './PafPlanAuto';
-import { tareasNuestras } from '../portal/presenciaAuto';
+import { inicioPrograma, mesesDelPrograma, tareasNuestras } from '../portal/presenciaAuto';
 import { linkDeTarea } from '../portal/altaLinks';
 import type { AgendaTask } from '../types';
 
@@ -116,13 +116,27 @@ export const PafPlanSection: React.FC<{
     if (completo && !antes) hapticFeedback.success();
   };
 
+  /** Libertad: marcar el tema completo (o reabrirlo) y decir que no aplica a este cliente */
+  const setTema = (t: TemaPlantilla, cambio: 'completo' | 'reabrir' | 'omitir' | 'aplicar') => {
+    const prev = estados[t.id] || {};
+    const base = { ...prev, empezado: prev.empezado || getTodayString() };
+    const next =
+      cambio === 'completo' ? { ...base, checks: t.completoCuando.map(() => true), omitido: false }
+      : cambio === 'reabrir' ? { ...base, checks: t.completoCuando.map(() => false), omitido: false }
+      : cambio === 'omitir' ? { ...prev, omitido: true }
+      : { ...prev, omitido: false };
+    const nota = { completo: `Tema completo: ${t.titulo}`, reabrir: `Tema reabierto: ${t.titulo}`, omitir: `Tema que no aplica: ${t.titulo}`, aplicar: `Tema que vuelve a aplicar: ${t.titulo}` }[cambio];
+    onUpdateProject(project.id, { pafTemas: { ...estados, [t.id]: next }, ...conHistorial(project, nota) });
+    hapticFeedback.light();
+  };
+
   const completos = temas.filter((t) => faseDelTema(t, estados[t.id], tareas) === 'completo').length;
   const siguiente = contratadas[contratadas.indexOf(actual) + 1];
 
   return (
     <div className="space-y-4">
       {actual === 'presencia' && <PafPlanAuto project={project} onUpdateProject={onUpdateProject} onEmpezar={empezarVarios} onAgendar={onAddTask ? agendar : undefined} />}
-      <ClientTimeline project={project} meetings={meetings} />
+      <ClientTimeline project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
 
       <section className="rounded-xl border border-zinc-800 bg-zinc-950/30 p-3 space-y-3">
         <div>
@@ -168,10 +182,10 @@ export const PafPlanSection: React.FC<{
       {infoVista.borrador && (
         <p className="rounded-lg border border-amber-400/30 bg-amber-400/[0.05] px-3 py-2 text-[11px] text-amber-200">Etapa en borrador: sale de los módulos “por desarrollar”. Revisá cada tarea y entrega antes de habilitarla.</p>
       )}
-      {vista !== actual && contratadas.indexOf(vista) > contratadas.indexOf(actual) && (
+      {vista !== actual && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-700 p-2.5">
-          <p className="flex-1 text-[11px] text-zinc-300">{infoVista.label} todavía no empezó. Empieza cuando vos la activás: su portal pasa a mostrar esta etapa.</p>
-          {vista === siguiente && <button type="button" onClick={() => window.confirm(`¿Pasar a ${infoVista.label}? El cliente empieza a ver esta etapa en su portal.`) && onActivarEtapa(vista)} className="btn-solid-primary px-2.5 py-1 text-[11px]">Activar {infoVista.label}</button>}
+          <p className="flex-1 text-[11px] text-zinc-300">{contratadas.indexOf(vista) > contratadas.indexOf(actual) ? `${infoVista.label} todavía no empezó.` : `Ahora está en ${ETAPAS.find((x) => x.id === actual)!.label}.`} Pasa cuando vos quieras (no hace falta terminar los hitos): su portal empieza a mostrar esta etapa.</p>
+          {<button type="button" onClick={() => window.confirm(`¿Pasar a ${infoVista.label}? El cliente empieza a ver esta etapa en su portal.`) && onActivarEtapa(vista)} className="btn-solid-primary px-2.5 py-1 text-[11px]">Activar {infoVista.label}</button>}
         </div>
       )}
 
@@ -188,6 +202,9 @@ export const PafPlanSection: React.FC<{
               Hito {n} · {h.titulo}
               {confirmado && <span className="font-normal text-emerald-400">confirmado</span>}
             </h3>
+            {!listo && !confirmado && (
+              <button type="button" onClick={() => onConfirmarHito(n, 'Lo marcó Juan', vista)} className="text-[11px] text-zinc-500 underline-offset-2 hover:text-zinc-200 hover:underline">Marcar este hito como hecho igual</button>
+            )}
             {listo && !confirmado && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/[0.05] p-2.5">
                 <p className="flex-1 text-[11px] text-zinc-200">Todos los temas de este hito están completos. ¿Lo confirmás? Se le marca como hecho en su portal.</p>
@@ -197,7 +214,7 @@ export const PafPlanSection: React.FC<{
             <ul className="space-y-1.5">
               {delHito.map((t) => (
                 <TemaCard key={t.id} t={t} project={project} meetings={meetings} abierto={abierto === t.id} onToggle={() => setAbierto((a) => (a === t.id ? null : t.id))}
-                  onEmpezar={() => empezar(t)} onCheck={(i) => toggleCheck(t, i)} onAgendar={() => onAgendar(t)} onVer={onVer} />
+                  onEmpezar={() => empezar(t)} onCheck={(i) => toggleCheck(t, i)} onCambio={(c) => setTema(t, c)} onAgendar={() => onAgendar(t)} onVer={onVer} />
               ))}
             </ul>
           </section>
@@ -221,43 +238,72 @@ export const PafPlanSection: React.FC<{
  * LÍNEA DE TIEMPO DEL CLIENTE: un casillero por mes desde que empezó, con la etapa de cada mes,
  * las reuniones (hechas y agendadas) y los hitos confirmados. Abajo, cuánto va del acuerdo.
  */
-function ClientTimeline({ project, meetings }: { project: Project; meetings: AgendaMeeting[] }) {
+function ClientTimeline({ project, meetings, onUpdateProject }: { project: Project; meetings: AgendaMeeting[]; onUpdateProject: (id: string, updates: Partial<Project>) => void }) {
   const today = getTodayString();
   const mias = meetings.filter((m) => m.projectId === project.id && !m.proposed);
   const inicio = project.pafEtapasInicio || {};
-  const desde = [project.startDate, ...mias.map((m) => m.date)].filter(Boolean).sort()[0] || today;
-  const hasta = [today, ...mias.map((m) => m.date)].sort().slice(-1)[0];
-  const meses: string[] = [];
-  const cur = new Date(`${desde.slice(0, 7)}-01T12:00:00`);
-  const fin = new Date(`${hasta.slice(0, 7)}-01T12:00:00`);
-  fin.setMonth(fin.getMonth() + 1);
-  while (cur <= fin && meses.length < 18) { meses.push(cur.toLocaleDateString('en-CA').slice(0, 7)); cur.setMonth(cur.getMonth() + 1); }
-  const etapaDelMes = (mes: string): Etapa => {
-    const fines = `${mes}-31`;
-    return (['conversion', 'adquisicion'] as Etapa[]).find((e) => inicio[e] && inicio[e]! <= fines) || 'presencia';
+  // El programa arranca el día que dice Juan (no el de la primera charla de venta)
+  const arranque = inicioPrograma(project) || today;
+  const [editando, setEditando] = useState(false);
+  const [fecha, setFecha] = useState(arranque);
+  const guardarArranque = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return;
+    onUpdateProject(project.id, {
+      startDate: fecha,
+      pafStartDate: fecha,
+      pafEtapasInicio: { ...inicio, presencia: fecha },
+      ...conHistorial(project, `Arranque del programa: ${ddmm(fecha)}`),
+    });
+    setEditando(false);
+    hapticFeedback.success();
   };
+  const meses = mesesDelPrograma(arranque, [today, ...mias.map((m) => m.date)].sort().slice(-1)[0]);
+  const antes = mias.filter((m) => m.date < arranque);
+  const etapaDelPeriodo = (hasta: string): Etapa => (['conversion', 'adquisicion'] as Etapa[]).find((e) => inicio[e] && inicio[e]! <= hasta) || 'presencia';
   const COLOR: Record<Etapa, string> = { presencia: 'bg-orange-400', adquisicion: 'bg-violet-500/70', conversion: 'bg-emerald-500/70' };
-  const hitosMes = (mes: string) => (project.pafHitos || []).filter((h) => h.fecha.startsWith(mes)).length;
+  const hitosEntre = (desde: string, hasta: string) => (project.pafHitos || []).filter((h) => h.fecha >= desde && h.fecha <= hasta).length;
   const hechas = mias.filter((m) => m.completed).length;
   const acordadas = project.pafPortal?.reunionesAcordadas;
-  const mesActual = today.slice(0, 7);
+  const Puntos = ({ lista }: { lista: AgendaMeeting[] }) => (
+    <>{lista.map((m) => <span key={m.id} title={`${m.date} · ${m.title}`} className={`w-2 h-2 rounded-full ${m.completed ? 'bg-zinc-200' : 'border border-zinc-400'}`} />)}</>
+  );
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-950/30 p-3 space-y-2">
-      <div className="flex flex-wrap items-baseline gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h3 className="flex-1 text-xs font-bold text-zinc-100">Línea de tiempo</h3>
+        {editando ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px]">
+            Arrancó el
+            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[11px] text-zinc-100" />
+            <button type="button" onClick={guardarArranque} className="rounded-md bg-zinc-100 px-2 py-0.5 font-bold text-zinc-950">Guardar</button>
+            <button type="button" onClick={() => setEditando(false)} className="text-zinc-500">Cancelar</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => { setFecha(arranque); setEditando(true); }} title="Cambiá la fecha en que arrancó: los meses y las semanas se cuentan desde ahí"
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-zinc-500">
+            Arrancó el {ddmm(arranque)} · <span className="font-semibold">cambiar</span>
+          </button>
+        )}
         <span className="text-[11px] text-zinc-400">{hechas} reuniones hechas{acordadas ? ` de ${acordadas} del acuerdo` : ''}</span>
       </div>
       <ol className="flex gap-1 overflow-x-auto no-scrollbar pb-1">
-        {meses.map((mes, i) => {
-          const del = mias.filter((m) => m.date.startsWith(mes));
-          const e = etapaDelMes(mes);
+        {antes.length > 0 && (
+          <li className="min-w-[64px] rounded-lg border border-dashed border-zinc-800 p-1.5">
+            <p className="text-[10px] text-zinc-500">Antes (venta)</p>
+            <span className="mt-1 block h-1.5 rounded-full bg-zinc-800" />
+            <p className="mt-1.5 flex flex-wrap gap-0.5"><Puntos lista={antes} /></p>
+          </li>
+        )}
+        {meses.map((m) => {
+          const del = mias.filter((x) => x.date >= m.desde && x.date <= m.hasta);
+          const actual = today >= m.desde && today <= m.hasta;
           return (
-            <li key={mes} className={`min-w-[64px] flex-1 rounded-lg border p-1.5 ${mes === mesActual ? 'border-zinc-400' : 'border-zinc-800'}`}>
-              <p className="text-[10px] text-zinc-400">Mes {i + 1} · <span className="capitalize">{new Date(`${mes}-15T12:00:00`).toLocaleDateString('es-AR', { month: 'short' }).replace('.', '')}</span></p>
-              <span className={`mt-1 block h-1.5 rounded-full ${mes > mesActual ? 'bg-zinc-800' : COLOR[e]}`} title={ETAPAS.find((x) => x.id === e)!.label} />
+            <li key={m.n} className={`min-w-[72px] flex-1 rounded-lg border p-1.5 ${actual ? 'border-zinc-400' : 'border-zinc-800'}`}>
+              <p className="text-[10px] text-zinc-400">Mes {m.n} · {ddmm(m.desde)}</p>
+              <span className={`mt-1 block h-1.5 rounded-full ${m.desde > today ? 'bg-zinc-800' : COLOR[etapaDelPeriodo(m.hasta)]}`} title={ETAPAS.find((x) => x.id === etapaDelPeriodo(m.hasta))!.label} />
               <p className="mt-1.5 flex flex-wrap gap-0.5" aria-label={`${del.length} reuniones`}>
-                {del.map((m) => <span key={m.id} title={`${m.date} · ${m.title}`} className={`w-2 h-2 rounded-full ${m.completed ? 'bg-zinc-200' : 'border border-zinc-400'}`} />)}
-                {Array.from({ length: hitosMes(mes) }, (_, k) => <span key={`h${k}`} title="Hito confirmado" className="text-[9px] leading-none text-emerald-400">◆</span>)}
+                <Puntos lista={del} />
+                {Array.from({ length: hitosEntre(m.desde, m.hasta) }, (_, k) => <span key={`h${k}`} title="Hito confirmado" className="text-[9px] leading-none text-emerald-400">◆</span>)}
               </p>
             </li>
           );
@@ -273,9 +319,9 @@ function ClientTimeline({ project, meetings }: { project: Project; meetings: Age
   );
 }
 
-function TemaCard({ t, project, meetings, abierto, onToggle, onEmpezar, onCheck, onAgendar, onVer }: {
+function TemaCard({ t, project, meetings, abierto, onToggle, onEmpezar, onCheck, onCambio, onAgendar, onVer }: {
   t: TemaPlantilla; project: Project; meetings: AgendaMeeting[]; abierto: boolean; onToggle: () => void;
-  onEmpezar: () => void; onCheck: (i: number) => void; onAgendar: () => void; onVer: (s: 'tareas' | 'entregas') => void;
+  onEmpezar: () => void; onCheck: (i: number) => void; onCambio: (c: 'completo' | 'reabrir' | 'omitir' | 'aplicar') => void; onAgendar: () => void; onVer: (s: 'tareas' | 'entregas') => void;
 }) {
   const estado = project.pafTemas?.[t.id];
   const tareas = (project.pafTareas || []).filter((x) => x.tema === t.id);
@@ -297,12 +343,24 @@ function TemaCard({ t, project, meetings, abierto, onToggle, onEmpezar, onCheck,
           <span className="block text-xs font-semibold text-zinc-100">{t.titulo}</span>
           <span className="block text-[10px] text-zinc-500">{hechos} de {t.completoCuando.length} del checklist{estado?.empezado ? ` · desde el ${ddmm(estado.empezado)}` : ''}{base ? ` · Base p. ${base.pagina}${baseHecha ? ' ✓' : ''}` : ''}</span>
         </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${FASE_STYLE[fase]}`}>{TEMA_FASE_LABEL[fase]}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${estado?.omitido ? 'bg-zinc-800 text-zinc-500' : FASE_STYLE[fase]}`}>{estado?.omitido ? 'No aplica' : TEMA_FASE_LABEL[fase]}</span>
         <ChevronDown className={`w-4 h-4 shrink-0 text-zinc-500 transition-transform ${abierto ? 'rotate-180' : ''}`} />
       </button>
       {abierto && (
         <div className="space-y-3 border-t border-zinc-800 p-3">
           <p className="text-[11px] text-zinc-400">{t.objetivo}</p>
+
+          {/* Lo decidís vos: no hace falta seguir el checklist ni el orden */}
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            {estado?.omitido
+              ? <button type="button" onClick={() => onCambio('aplicar')} className="rounded-md border border-zinc-700 px-2 py-0.5 text-zinc-300 hover:border-zinc-500">Vuelve a aplicar</button>
+              : <>
+                {fase === 'completo'
+                  ? <button type="button" onClick={() => onCambio('reabrir')} className="rounded-md border border-zinc-700 px-2 py-0.5 text-zinc-300 hover:border-zinc-500">Reabrir</button>
+                  : <button type="button" onClick={() => onCambio('completo')} className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300 hover:bg-emerald-500/25">Marcar completo</button>}
+                <button type="button" onClick={() => onCambio('omitir')} title="No se le pide a este cliente y no cuenta como pendiente" className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-500 hover:text-zinc-300">No aplica a este cliente</button>
+              </>}
+          </div>
 
           {base && (
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border p-2 text-[11px] ${baseHecha ? 'border-emerald-500/25 bg-emerald-500/[0.04]' : 'border-zinc-800 bg-zinc-900/60'}`}>
