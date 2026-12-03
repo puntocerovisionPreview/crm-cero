@@ -12,7 +12,7 @@ import { AccessIcon } from '../components/AccessIcon';
 import { ETAPAS, type Etapa } from '../portal/presencia';
 import { MATERIALES, type MaterialKey, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, hitoInfoDe, hitosDe, seccionesVisibles, type Recorrido } from '../portal/model';
 import { PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
-import { Festejo, LoUltimo, saludoDelMomento, useFestejo } from './portal/PortalUltimo';
+import { EmbedFrame, Festejo, LoUltimo, saludoDelMomento, useFestejo } from './portal/PortalUltimo';
 import { ArranqueCreando, ArranqueForm } from './portal/PortalArranque';
 import { bloquesBienvenida } from '../portal/bienvenida';
 import { PASO_ESTADO_LABEL, armarPasos, pasosPorHito, type PasoEstado, type PortalPaso } from '../portal/pasos';
@@ -442,7 +442,8 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                 <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.2em] text-[var(--marca)]">De .CERO para vos{isNew(`a:${a.id}`) && <NewBadge />}</p>
                 {a.titulo && <h2 className="mt-2 text-2xl font-normal leading-tight tracking-tight text-[var(--text-primary)] sm:text-[28px]">{a.titulo}</h2>}
                 <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-relaxed text-[var(--text-secondary)]">{a.texto}</p>
-                {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">Abrir <ArrowUpRight className="h-4 w-4" /></a>}
+                {a.embed && <EmbedFrame src={a.embed} title={a.titulo || 'Video de .CERO'} />}
+                {a.link && !a.embed && <a href={a.link} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">Abrir <ArrowUpRight className="h-4 w-4" /></a>}
               </section>
             ))}
 

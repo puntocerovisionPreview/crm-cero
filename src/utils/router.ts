@@ -30,6 +30,8 @@ function setRouteAnimated(setRoute: (r: RouteMatch) => void, next: RouteMatch) {
 
 export type RouteName =
   | 'objetivos'
+  | 'escritorio'
+  | 'biblioteca'
   | 'inicio'
   | 'hoy'
   | 'prospeccion'
@@ -188,6 +190,14 @@ export function parseRoute(rawPathname: string, searchStr: string = ''): RouteMa
 
   if (path === '/documentos' || path === '/presupuestos' || path === '/recibos') {
     return { name: 'documentos', path: '/documentos', params: {}, query };
+  }
+
+  if (path === '/escritorio' || path === '/esta-semana') {
+    return { name: 'escritorio', path: '/escritorio', params: {}, query };
+  }
+
+  if (path === '/biblioteca' || path === '/recursos') {
+    return { name: 'biblioteca', path: '/biblioteca', params: {}, query };
   }
 
   if (path === '/objetivos' || path === '/mandala') {

@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  BookOpen,
+  Monitor,
   Brain,
   Calendar,
   CalendarDays,
@@ -64,6 +66,7 @@ export const SECTORS: Sector[] = [
     tint: '#FF9500',
     featured: true,
     items: [
+      { label: 'Mi escritorio', path: '/escritorio', icon: Monitor, match: starts('/escritorio', '/esta-semana') },
       { label: 'Hoy', path: '/hoy', icon: Calendar, match: (p) => is('/hoy', '/agenda')(p) || p.startsWith('/agenda/') },
       { label: 'Semana', path: '/semana', icon: Target, match: starts('/semana', '/misiones') },
       { label: 'Objetivos', path: '/objetivos', icon: LayoutGrid, match: starts('/objetivos', '/mandala') },
@@ -95,6 +98,7 @@ export const SECTORS: Sector[] = [
     featured: false,
     items: [
       { label: 'Clientes', path: '/clientes', icon: Users, match: (p) => starts('/clientes', '/proyectos')(p) && p !== '/clientes/nuevo' },
+      { label: 'Biblioteca', path: '/biblioteca', icon: BookOpen, match: starts('/biblioteca', '/recursos') },
       { label: 'Documentos', path: '/documentos', icon: FileText, match: starts('/documentos', '/presupuestos', '/recibos') },
       { label: 'Horizonte', path: '/horizonte', icon: Compass, match: starts('/horizonte', '/horizon', '/gantt') },
       { label: 'Nuevo cliente', path: '/clientes/nuevo', icon: UserPlus, match: is('/clientes/nuevo') },

@@ -1,0 +1,164 @@
+// Biblioteca, Mi escritorio y Esta semana: lo que Juan reutiliza y abre todos los días.
+// Todo es privado de Juan (colecciones "biblioteca" y "escritorio", solo el dueño).
+import type { Project } from '../types';
+import { PRESENCIA_HITOS, draftAccesos, safeHttpsUrl } from '../portal/model';
+import { formatWhatsAppUrl } from '../utils/contact';
+
+export const BIBLIOTECA_COLLECTION = 'biblioteca';
+export const ESCRITORIO_DOC = ['escritorio', 'general'] as const;
+
+/** Las mismas 5 áreas que las carpetas de la compu, Drive y los chats */
+export const AREAS = ['Método', 'Venta', 'Clientes', 'Herramientas', 'Empresa'] as const;
+export type Area = (typeof AREAS)[number];
+
+export const ETAPAS = ['P', 'A', 'F', 'General'] as const;
+export type Etapa = (typeof ETAPAS)[number];
+export const ETAPA_LABEL: Record<Etapa, string> = { P: 'P · Presencia', A: 'A · Adquisición', F: 'F · Conversión', General: 'General' };
+
+export type EstadoRecurso = 'probado' | 'borrador' | 'archivado';
+
+/** Un recurso reutilizable: una guía, un video, un modelo, un Excel… */
+export interface Recurso {
+  id: string;
+  titulo: string;
+  descripcion?: string;
+  url: string;
+  area: Area;
+  etapa: Etapa;
+  /** Solo en P: el hito del portal (1 a 5) en el que se usa */
+  hito?: number;
+  estado: EstadoRecurso;
+  /** Constancia: con qué cliente nació (ej. "Adrede") */
+  origen?: string;
+  /** Texto que se le muestra al estudio si se manda a su portal */
+  textoPortal?: string;
+  creadoEn: string; // ISO
+}
+
+export const hitoLabel = (h?: number) => (h && PRESENCIA_HITOS[h - 1] ? `${h} · ${PRESENCIA_HITOS[h - 1]}` : '');
+
+export interface FiltroBiblioteca {
+  area?: Area | '';
+  etapa?: Etapa | '';
+  texto?: string;
+  verArchivados?: boolean;
+}
+
+/** Filtra y ordena: probados primero, después los más nuevos */
+export function filtrarRecursos(items: Recurso[], f: FiltroBiblioteca = {}): Recurso[] {
+  const q = (f.texto || '').trim().toLowerCase();
+  return items
+    .filter((r) => (f.verArchivados ? true : r.estado !== 'archivado'))
+    .filter((r) => !f.area || r.area === f.area)
+    .filter((r) => !f.etapa || r.etapa === f.etapa)
+    .filter((r) => !q || `${r.titulo} ${r.descripcion || ''} ${r.origen || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => Number(b.estado === 'probado') - Number(a.estado === 'probado') || b.creadoEn.localeCompare(a.creadoEn));
+}
+
+/** Los que sirven para un cliente según su etapa de hoy: los de su hito de P y los de P sin hito */
+export function recursosParaHito(items: Recurso[], hito: number): Recurso[] {
+  return filtrarRecursos(items, { etapa: 'P' }).filter((r) => !r.hito || r.hito === hito);
+}
+
+/** Valida lo que se carga a mano. Devuelve el error o null */
+export function validarRecurso(r: Pick<Recurso, 'titulo' | 'url'>): string | null {
+  if (!r.titulo.trim()) return 'Poné un título.';
+  if (!safeHttpsUrl(r.url)) return 'El link tiene que empezar con https://';
+  return null;
+}
+
+// ---------- Mi escritorio ----------
+
+export interface LinkEscritorio {
+  id: string;
+  nombre: string;
+  url: string;
+}
+
+/** Una de las 3 propuestas de la semana (la deja la revisión del viernes o Juan a mano) */
+export interface PropuestaSemana {
+  id: string;
+  texto: string;
+  /** Dónde se trabaja: un link (Drive, CRM, web) */
+  link?: string;
+  /** En qué chat de Claude se hace (ej. "06_CLIENTES/Adrede") */
+  chat?: string;
+  hecho?: boolean;
+}
+
+export interface EscritorioDoc {
+  links: LinkEscritorio[];
+  semana: PropuestaSemana[];
+  /** Lunes de la semana de las propuestas (YYYY-MM-DD) */
+  semanaDel?: string;
+  /** Quién las escribió: "Revisión del viernes" o "Juan" */
+  semanaDe?: string;
+  actualizado?: string;
+}
+
+/** Los accesos generales que se sugieren la primera vez (Juan pega los links) */
+export const LINKS_SUGERIDOS = ['Drive de .CERO', 'Biblioteca en Drive', 'Tally', 'Proyecto .CERO en ChatGPT', 'GitHub del CRM'];
+
+export const ESCRITORIO_VACIO: EscritorioDoc = { links: [], semana: [] };
+
+/** Máximo 3 propuestas, con texto; los links solo https */
+export function limpiarSemana(items: PropuestaSemana[]): PropuestaSemana[] {
+  return items
+    .filter((p) => p.texto.trim())
+    .slice(0, 3)
+    .map((p) => {
+      const link = p.link ? safeHttpsUrl(p.link) : null;
+      return { id: p.id, texto: p.texto.trim().slice(0, 300), ...(link ? { link } : {}), ...(p.chat?.trim() ? { chat: p.chat.trim().slice(0, 120) } : {}), ...(p.hecho ? { hecho: true } : {}) };
+    });
+}
+
+/** Lunes de la semana de `fecha` (YYYY-MM-DD) */
+export function lunesDe(fecha: Date): string {
+  const d = new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Las propuestas son de una semana que ya pasó */
+export const semanaVieja = (doc: Pick<EscritorioDoc, 'semanaDel'>, hoy = new Date()) => !!doc.semanaDel && doc.semanaDel < lunesDe(hoy);
+
+// ---------- Accesos por cliente ----------
+
+export interface AccesoCliente {
+  nombre: string;
+  url: string;
+  /** Privado: nunca se manda al cliente */
+  interno?: boolean;
+}
+
+/** Todos los links de un cliente en un lugar: Drive, portal, WhatsApp, Instagram, web y sus accesos */
+export function accesosDeCliente(p: Project, origin = ''): AccesoCliente[] {
+  const out: AccesoCliente[] = [];
+  const add = (nombre: string, url: string | undefined | null, interno = false) => {
+    const safe = url ? safeHttpsUrl(url) : null;
+    if (safe && !out.some((x) => x.url === safe)) out.push({ nombre, url: safe, ...(interno ? { interno: true } : {}) });
+  };
+  const d = p.pafDrive || {};
+  add('Drive compartida', d.carpetaCompartida);
+  add('Drive interna', d.carpetaInterna, true);
+  add('Ficha', d.ficha, true);
+  if (p.pafClienteId && origin) add('Portal (como lo ve)', `${origin}/portal?ver=${encodeURIComponent(p.pafClienteId)}`);
+  if (p.clientPhone?.trim()) add('WhatsApp', formatWhatsAppUrl(p.clientPhone));
+  add('Instagram', p.instagramUrl);
+  add('Google', p.googleMapsUrl);
+  add('Web', p.websiteUrl);
+  add('Carpeta de venta', p.carpetaUrl, true);
+  if (p.pafPortal) for (const a of draftAccesos(p.pafPortal)) add(a.nombre, a.url);
+  for (const k of p.keyLinks || []) add(k.title, k.url);
+  return out;
+}
+
+/** El chat de Claude de cada cliente se abre en su carpeta */
+export const chatDeCliente = (p: Pick<Project, 'clientName'>) => `06_CLIENTES/${p.clientName.trim()}`;
+
+/** Clientes activos que van en el escritorio: PAF primero, sin posibles ni archivados */
+export function clientesDelEscritorio(projects: Project[]): Project[] {
+  return projects
+    .filter((p) => !p.archived && !p.isLead)
+    .sort((a, b) => Number(b.serviceType === 'paf') - Number(a.serviceType === 'paf') || a.clientName.localeCompare(b.clientName));
+}

@@ -44,6 +44,15 @@ export function LoUltimo({ portal, today, isNew }: { portal: PafPortalDoc; today
   );
 }
 
+/** Video (YouTube, Loom, Vimeo) o archivo de Drive, adentro del portal, en 16:9 */
+export function EmbedFrame({ src, title }: { src: string; title: string }) {
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-black" style={{ aspectRatio: '16 / 9' }}>
+      <iframe src={src} title={title} loading="lazy" className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+    </div>
+  );
+}
+
 function Item({ it, today, nuevo, primero }: { it: UltimoItem; today: string; nuevo: boolean; primero: boolean }) {
   const t = TIPO[it.tipo];
   const Icon = it.fijado ? Pin : t.icon;
@@ -61,7 +70,13 @@ function Item({ it, today, nuevo, primero }: { it: UltimoItem; today: string; nu
           {nuevo && <span className="inline-flex items-center rounded-full bg-[var(--marca,var(--solid-contrast-bg))] px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--marca-text,var(--solid-contrast-text))]">Nuevo</span>}
         </p>
 
-        {esMensaje && it.link ? (
+        {it.embed ? (
+          <>
+            {it.titulo && <p className="mt-1 text-[15px] font-medium text-[var(--text-primary)] break-words">{it.titulo}</p>}
+            {it.texto && <p className="whitespace-pre-line break-words text-sm leading-relaxed text-[var(--text-secondary)]">{it.texto}</p>}
+            <EmbedFrame src={it.embed} title={it.titulo || 'Video de .CERO'} />
+          </>
+        ) : esMensaje && it.link ? (
           <a href={it.link} target="_blank" rel="noopener noreferrer"
             className="group mt-2 flex items-center gap-4 rounded-2xl bg-[var(--solid-contrast-bg,#111)] px-4 py-4 text-[var(--solid-contrast-text,#fff)] transition hover:-translate-y-0.5 hover:shadow-md">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 transition group-hover:bg-white/25"><Play className="h-5 w-5 translate-x-[1px] fill-current" /></span>

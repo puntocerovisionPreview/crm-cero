@@ -18,6 +18,8 @@
  *   prospecto <texto>                           busca por estudio o nombre (empieza con…)
  *   venta <prospectoId> [--interes web|paf] [--tildar id,id] [--carpeta URL] [--confirmar]
  *                                               Web/PAF, checklist del paso a paso y carpeta de una oportunidad
+ *   semana ["texto | link | chat" ...] [--confirmar]
+ *                                               sin textos: muestra "Esta semana"; con 1 a 3: las reemplaza (lo usa la revisión del viernes)
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { initializeApp, cert, applicationDefault } from 'firebase-admin/app';
@@ -28,6 +30,7 @@ import { conHistorial } from '../src/portal/historial';
 import { temaPorId, type TemaId } from '../src/portal/presencia';
 import { VENTA_ETAPAS, embudoDelMes, etapaDeProspecto, PASOS_EMBUDO } from '../src/utils/ventaEtapas';
 import type { Project, Prospect, ProspectEvent } from '../src/types';
+import { ESCRITORIO_DOC, limpiarSemana, lunesDe, type EscritorioDoc } from '../src/biblioteca/model';
 
 const CLAVE_POR_DEFECTO = 'C:\\CERO_EMPRESA\\04_SISTEMAS\\accesos_aplicaciones\\firebase-crm-cero-clave.json';
 
@@ -206,10 +209,33 @@ async function venta(db: Firestore) {
   console.log('✓ Guardado.');
 }
 
-const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = { cliente, entregar, embudo, prospecto, venta };
+/** "Esta semana" de Mi escritorio: 3 propuestas, cada una "texto | link | chat" (link y chat opcionales) */
+async function semana(db: Firestore) {
+  const ref = db.doc(ESCRITORIO_DOC.join('/'));
+  const actual = ((await ref.get()).data() || {}) as Partial<EscritorioDoc>;
+  if (!pos.length) {
+    console.log(`Esta semana${actual.semanaDel ? ` (del ${ddmm(actual.semanaDel)}, la escribió ${actual.semanaDe || '—'})` : ''}:`);
+    (actual.semana || []).forEach((p, i) => console.log(`${i + 1}. [${p.hecho ? 'x' : ' '}] ${p.texto}${p.link ? ` · ${p.link}` : ''}${p.chat ? ` · chat ${p.chat}` : ''}`));
+    if (!actual.semana?.length) console.log('(vacía)');
+    return;
+  }
+  if (pos.length > 3) { console.error('Máximo 3 propuestas.'); process.exit(1); }
+  const nuevas = limpiarSemana(pos.map((raw, i) => {
+    const [texto, link, chat] = raw.split('|').map((x) => x.trim());
+    return { id: `s${Date.now().toString(36)}${i}`, texto: texto || '', ...(link ? { link } : {}), ...(chat ? { chat } : {}) };
+  }));
+  const lunes = lunesDe(new Date(`${hoy}T12:00:00`));
+  console.log(`Nueva semana del ${ddmm(lunes)}:`);
+  nuevas.forEach((p, i) => console.log(`${i + 1}. ${p.texto}${p.link ? ` · ${p.link}` : ' (sin link o link no https)'}${p.chat ? ` · chat ${p.chat}` : ''}`));
+  if (!confirmar) { console.log('\n(Vista previa: no se guardó nada. Para guardar, agregá --confirmar.)'); return; }
+  await ref.set(limpio({ semana: nuevas, semanaDel: lunes, semanaDe: 'Revisión del viernes', actualizado: new Date().toISOString() }), { merge: true });
+  console.log('✓ Guardado en Mi escritorio.');
+}
+
+const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = { cliente, entregar, embudo, prospecto, venta, semana };
 const fn = COMANDOS[comando || ''];
 if (!fn) {
-  console.log('Comandos: cliente, entregar, embudo, prospecto, venta (ver el encabezado de scripts/claude-crm.ts)');
+  console.log('Comandos: cliente, entregar, embudo, prospecto, venta, semana (ver el encabezado de scripts/claude-crm.ts)');
   process.exit(comando ? 1 : 0);
 }
 fn(conectar()).then(() => process.exit(0)).catch((err) => {

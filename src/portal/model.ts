@@ -143,6 +143,8 @@ export interface PafPortalAnnouncement {
   titulo?: string;
   link?: string;
   fijado?: boolean;
+  /** Video que se ve adentro del portal (YouTube, Loom, Vimeo o Drive), sacado del link */
+  embed?: string;
   fecha: string; // YYYY-MM-DD
 }
 
@@ -808,6 +810,28 @@ export function draftAccesos(draft: Pick<PafPortalDraft, 'accesos' | 'enlaces'>)
   return draft.accesos ?? accessesFromEnlaces(draft.enlaces || {});
 }
 
+/**
+ * Link de video → link para verlo adentro del portal (iframe). Solo YouTube, Loom, Vimeo y archivos de Drive;
+ * cualquier otro link devuelve null y se muestra como botón "Abrir".
+ */
+export function embedUrl(link: string): string | null {
+  const url = safeHttpsUrl(link);
+  if (!url) return null;
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '');
+  const id = (v: string | null | undefined) => (v && /^[\w-]{6,}$/.test(v) ? v : null);
+  if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const v = id(u.searchParams.get('v')) || id(u.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]+)/)?.[1]);
+    return v ? `https://www.youtube-nocookie.com/embed/${v}` : null;
+  }
+  if (host === 'youtu.be') { const v = id(u.pathname.slice(1)); return v ? `https://www.youtube-nocookie.com/embed/${v}` : null; }
+  if (host === 'loom.com') { const v = id(u.pathname.match(/^\/(?:share|embed)\/([\w-]+)/)?.[1]); return v ? `https://www.loom.com/embed/${v}` : null; }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') { const v = u.pathname.match(/(\d{6,})/)?.[1]; return v ? `https://player.vimeo.com/video/${v}` : null; }
+  if (host === 'drive.google.com') { const v = id(u.pathname.match(/\/file\/d\/([\w-]+)/)?.[1]); return v ? `https://drive.google.com/file/d/${v}/preview` : null; }
+  return null;
+}
+
 /** Lo que ve el estudio: solo publicados, fijados arriba y después los más nuevos; links solo https */
 export function publicAnnouncements(items: PafAnnouncement[] = []): PafPortalAnnouncement[] {
   return items
@@ -822,6 +846,7 @@ export function publicAnnouncements(items: PafAnnouncement[] = []): PafPortalAnn
         fecha: a.creadoEn.slice(0, 10),
         ...(a.titulo?.trim() ? { titulo: a.titulo.trim().slice(0, 120) } : {}),
         ...(link ? { link } : {}),
+        ...(link && embedUrl(link) ? { embed: embedUrl(link)! } : {}),
         ...(a.fijado ? { fijado: true } : {}),
       };
     });

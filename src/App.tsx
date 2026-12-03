@@ -238,6 +238,8 @@ const CerebroUnifiedView = React.lazy(() => import('./views/CerebroUnifiedView')
 const AjustesView = React.lazy(() => import('./views/AjustesView').then((m) => ({ default: m.AjustesView })));
 const NewPaymentView = React.lazy(() => import('./views/NewPaymentView').then((m) => ({ default: m.NewPaymentView })));
 const AgreementEditorView = React.lazy(() => import('./views/AgreementEditorView').then((m) => ({ default: m.AgreementEditorView })));
+const EscritorioView = React.lazy(() => import('./views/EscritorioView').then((m) => ({ default: m.EscritorioView })));
+const BibliotecaView = React.lazy(() => import('./views/BibliotecaView').then((m) => ({ default: m.BibliotecaView })));
 const MandalaView = React.lazy(() => import('./views/MandalaView').then((m) => ({ default: m.MandalaView })));
 const SemanaView = React.lazy(() => import('./views/SemanaView').then((m) => ({ default: m.SemanaView })));
 const PersonalFinanceLayout = React.lazy(() => import('./views/personal-finance/PersonalFinanceLayout').then((m) => ({ default: m.PersonalFinanceLayout })));
@@ -3239,6 +3241,24 @@ export default function App() {
       };
     }
 
+    if (path === '/escritorio') {
+      return {
+        title: 'Mi escritorio',
+        subtitle: 'Esta semana y los accesos de cada cliente',
+        breadcrumbs: [{ label: 'Mi escritorio' }],
+        showBackButton: false,
+      };
+    }
+
+    if (path === '/biblioteca') {
+      return {
+        title: 'Biblioteca',
+        subtitle: 'Guías, videos y modelos para reutilizar con los clientes',
+        breadcrumbs: [{ label: 'Biblioteca' }],
+        showBackButton: false,
+      };
+    }
+
     if (path === '/objetivos' || path === '/mandala') {
       return {
         title: 'Objetivos',
@@ -3694,6 +3714,14 @@ export default function App() {
           showToast={showToast}
         />
       );
+    }
+
+    if (path === '/escritorio') {
+      return <EscritorioView projects={projects} navigate={navigate} showToast={(msg) => showToast(msg)} />;
+    }
+
+    if (path === '/biblioteca') {
+      return <BibliotecaView projects={projects} showToast={(msg) => showToast(msg)} />;
     }
 
     if (path === '/objetivos' || path === '/mandala') {

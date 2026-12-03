@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { ExternalLink, Pin, Trash2 } from 'lucide-react';
+import { BookOpen, ExternalLink, Pin, PlayCircle, Trash2 } from 'lucide-react';
 import { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
-import { safeHttpsUrl, type PafAnnouncement } from '../portal/model';
+import { embedUrl, safeHttpsUrl, type PafAnnouncement } from '../portal/model';
+import { filtrarRecursos, recursosParaHito, type Recurso } from '../biblioteca/model';
+import { loadBiblioteca } from '../biblioteca/store';
 import { republishIfPublished } from '../portal/store';
 
 /** Para no escribir siempre lo mismo: se completan y se editan antes de publicar */
@@ -32,6 +34,21 @@ export const PafAnnouncements: React.FC<{
   const items = [...(project.pafAnuncios || [])].sort((a, b) => Number(!!b.fijado) - Number(!!a.fijado) || b.creadoEn.localeCompare(a.creadoEn));
   const [f, setF] = useState({ texto: '', titulo: '', link: '', fijado: false });
   const [error, setError] = useState('');
+  /** Biblioteca: se lee una sola vez, cuando se abre el selector */
+  const [biblio, setBiblio] = useState<Recurso[] | null>(null);
+  const [abrirBiblio, setAbrirBiblio] = useState(false);
+  const hito = project.pafPortal?.hito || 1;
+
+  const verBiblioteca = () => {
+    setAbrirBiblio(!abrirBiblio);
+    if (biblio === null) loadBiblioteca().then(setBiblio).catch((e: Error) => { setBiblio([]); setError(`No se pudo leer la Biblioteca: ${e.message}`); });
+  };
+  const usarRecurso = (r: Recurso) => {
+    setF({ ...f, titulo: r.titulo, texto: r.textoPortal || r.descripcion || r.titulo, link: r.url });
+    setAbrirBiblio(false);
+  };
+  const deEstaEtapa = biblio ? recursosParaHito(biblio, hito) : [];
+  const resto = biblio ? filtrarRecursos(biblio).filter((r) => !deEstaEtapa.includes(r)) : [];
 
   const save = (next: PafAnnouncement[]) => {
     setError('');
@@ -67,7 +84,7 @@ export const PafAnnouncements: React.FC<{
                 <span className="flex-1 min-w-0 text-zinc-100">
                   {a.titulo && <span className="block font-semibold">{a.titulo}</span>}
                   <span className="block text-zinc-300 whitespace-pre-line">{a.texto}</span>
-                  {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-300">Link <ExternalLink className="w-3 h-3" /></a>}
+                  {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-300">{embedUrl(a.link) ? <>Video (se ve en el portal) <PlayCircle className="w-3 h-3" /></> : <>Link <ExternalLink className="w-3 h-3" /></>}</a>}
                 </span>
                 <span className="shrink-0 text-[10px] text-zinc-500">{a.publicado ? 'Publicado' : 'Sin publicar'}</span>
               </div>
@@ -86,11 +103,28 @@ export const PafAnnouncements: React.FC<{
           {ANNOUNCEMENT_TEMPLATES.map((t) => (
             <button key={t.titulo} type="button" onClick={() => setF({ ...f, titulo: t.titulo, texto: t.texto })} className="rounded-full border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-500">{t.titulo}</button>
           ))}
+          <button type="button" onClick={verBiblioteca} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${abrirBiblio ? 'border-sky-400 text-sky-300' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}><BookOpen className="w-3 h-3" />De la Biblioteca</button>
         </div>
+        {abrirBiblio && (
+          <div className="rounded-lg border border-zinc-800 p-2 space-y-1.5" aria-label="Elegir de la Biblioteca">
+            {biblio === null && <p className="text-[11px] text-zinc-500">Cargando…</p>}
+            {biblio && biblio.length === 0 && <p className="text-[11px] text-zinc-500">La Biblioteca está vacía. Cargá recursos en Biblioteca (menú Clientes).</p>}
+            {[{ titulo: 'Para esta etapa', lista: deEstaEtapa }, { titulo: 'Otros', lista: resto }].filter((g) => g.lista.length).map((g) => (
+              <div key={g.titulo}>
+                <p className="text-[10px] uppercase tracking-wide text-zinc-500">{g.titulo}</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {g.lista.slice(0, 12).map((r) => (
+                    <button key={r.id} type="button" onClick={() => usarRecurso(r)} className="rounded-full border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-sky-400">{r.titulo}{r.estado === 'borrador' ? ' (borrador)' : ''}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <textarea className={input} rows={2} value={f.texto} placeholder="Ej: Esta semana arrancamos con tu web. Ya tenés el borrador en tu carpeta." onChange={(e) => setF({ ...f, texto: e.target.value })} />
         <div className="flex gap-1.5">
           <input className={input} value={f.titulo} placeholder="Título (opcional)" onChange={(e) => setF({ ...f, titulo: e.target.value })} />
-          <input className={input} value={f.link} placeholder="Link (opcional, https://)" onChange={(e) => setF({ ...f, link: e.target.value })} />
+          <input className={input} value={f.link} placeholder="Link o video de YouTube/Loom/Drive (opcional)" onChange={(e) => setF({ ...f, link: e.target.value })} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => add(true)} className="btn-solid-primary px-3 py-1.5 text-xs">Publicar anuncio</button>

@@ -1,0 +1,146 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Archive, ExternalLink, Pencil, Plus, RotateCcw } from 'lucide-react';
+import type { Project } from '../types';
+import { newItemId } from '../panels/model';
+import { PRESENCIA_HITOS, safeHttpsUrl } from '../portal/model';
+import { AREAS, ETAPAS, ETAPA_LABEL, filtrarRecursos, hitoLabel, validarRecurso, type Area, type Etapa, type Recurso } from '../biblioteca/model';
+import { saveRecurso, subscribeBiblioteca } from '../biblioteca/store';
+
+const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600';
+const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs ${on ? 'border-zinc-300 bg-zinc-100 text-zinc-900' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`;
+
+type Form = Omit<Recurso, 'creadoEn'> & { creadoEn?: string };
+const vacio = (): Form => ({ id: newItemId(), titulo: '', url: '', area: 'Método', etapa: 'P', estado: 'borrador' });
+
+/**
+ * Biblioteca: guías, videos y modelos que se reutilizan con todos los clientes.
+ * Los archivos viven en Drive (o YouTube/Loom); acá queda el link, la etapa y de qué cliente salió.
+ */
+export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: string) => void }> = ({ projects, showToast }) => {
+  const [items, setItems] = useState<Recurso[] | null>(null);
+  const [error, setError] = useState('');
+  const [area, setArea] = useState<Area | ''>('');
+  const [etapa, setEtapa] = useState<Etapa | ''>('');
+  const [texto, setTexto] = useState('');
+  const [verArchivados, setVerArchivados] = useState(false);
+  const [form, setForm] = useState<Form | null>(null);
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => subscribeBiblioteca(setItems, (e) => setError(e.message)), []);
+
+  const lista = useMemo(() => filtrarRecursos(items || [], { area, etapa, texto, verArchivados }), [items, area, etapa, texto, verArchivados]);
+  const clientes = useMemo(() => [...new Set(projects.filter((p) => !p.isLead).map((p) => p.clientName.trim()).filter(Boolean))].sort(), [projects]);
+
+  const guardar = async () => {
+    if (!form) return;
+    const err = validarRecurso(form);
+    if (err) { setFormError(err); return; }
+    const r: Recurso = {
+      ...form,
+      titulo: form.titulo.trim(),
+      url: safeHttpsUrl(form.url)!,
+      creadoEn: form.creadoEn || new Date().toISOString(),
+      ...(form.etapa === 'P' && form.hito ? { hito: form.hito } : { hito: undefined }),
+    };
+    try {
+      await saveRecurso(r);
+      setForm(null);
+      showToast('Recurso guardado en la Biblioteca');
+    } catch (e) {
+      setFormError((e as Error).message);
+    }
+  };
+
+  const cambiarEstado = (r: Recurso, estado: Recurso['estado']) => saveRecurso({ ...r, estado }).catch((e: Error) => setError(e.message));
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-4 sm:py-6 space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-zinc-100">Biblioteca</h1>
+          <p className="text-sm text-zinc-400">Lo que sirve para todos los clientes. El archivo vive en Drive o en YouTube/Loom; acá queda el link, la etapa y de qué cliente salió.</p>
+        </div>
+        <button type="button" onClick={() => { setForm(vacio()); setFormError(''); }} className="btn-solid-primary inline-flex items-center gap-1.5 px-3 py-2 text-sm"><Plus className="h-4 w-4" />Agregar recurso</button>
+      </header>
+
+      {form && (
+        <section className="rounded-2xl border border-zinc-700 bg-zinc-900/60 p-4 space-y-2.5" aria-label="Recurso">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input className={input} value={form.titulo} placeholder="Título (ej: Cómo darnos acceso a Meta Business)" onChange={(e) => setForm({ ...form, titulo: e.target.value })} />
+            <input className={input} value={form.url} placeholder="Link https:// (Drive, YouTube, Loom, web)" onChange={(e) => setForm({ ...form, url: e.target.value })} />
+          </div>
+          <textarea className={input} rows={2} value={form.descripcion || ''} placeholder="Para qué sirve (lo ves vos)" onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
+          <textarea className={input} rows={2} value={form.textoPortal || ''} placeholder="Texto para el estudio si lo mandás a su portal (opcional)" onChange={(e) => setForm({ ...form, textoPortal: e.target.value })} />
+          <div className="grid gap-2 sm:grid-cols-4">
+            <label className="text-xs text-zinc-400">Área
+              <select className={input} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value as Area })}>{AREAS.map((a) => <option key={a}>{a}</option>)}</select>
+            </label>
+            <label className="text-xs text-zinc-400">Etapa
+              <select className={input} value={form.etapa} onChange={(e) => setForm({ ...form, etapa: e.target.value as Etapa })}>{ETAPAS.map((x) => <option key={x} value={x}>{ETAPA_LABEL[x]}</option>)}</select>
+            </label>
+            <label className="text-xs text-zinc-400">Momento de P
+              <select className={input} value={form.hito || ''} disabled={form.etapa !== 'P'} onChange={(e) => setForm({ ...form, hito: Number(e.target.value) || undefined })}>
+                <option value="">Cualquiera</option>
+                {PRESENCIA_HITOS.map((_, i) => <option key={i} value={i + 1}>{hitoLabel(i + 1)}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-zinc-400">Nació con
+              <input className={input} list="biblioteca-clientes" value={form.origen || ''} placeholder="Cliente (opcional)" onChange={(e) => setForm({ ...form, origen: e.target.value })} />
+              <datalist id="biblioteca-clientes">{clientes.map((c) => <option key={c} value={c} />)}</datalist>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 text-xs text-zinc-300"><input type="checkbox" checked={form.estado === 'probado'} onChange={(e) => setForm({ ...form, estado: e.target.checked ? 'probado' : 'borrador' })} />Probado con un cliente real</label>
+            <button type="button" onClick={guardar} className="btn-solid-primary ml-auto px-3 py-1.5 text-sm">Guardar</button>
+            <button type="button" onClick={() => setForm(null)} className="text-xs text-zinc-500 hover:text-zinc-300">Cancelar</button>
+          </div>
+          {formError && <p role="alert" className="text-xs text-rose-300">{formError}</p>}
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={chip(!area)} onClick={() => setArea('')}>Todas</button>
+        {AREAS.map((a) => <button key={a} type="button" className={chip(area === a)} onClick={() => setArea(area === a ? '' : a)}>{a}</button>)}
+        <span className="mx-1 h-4 w-px bg-zinc-700" />
+        {ETAPAS.map((x) => <button key={x} type="button" className={chip(etapa === x)} onClick={() => setEtapa(etapa === x ? '' : x)}>{ETAPA_LABEL[x]}</button>)}
+        <input className={`${input} ml-auto max-w-[220px]`} value={texto} placeholder="Buscar" onChange={(e) => setTexto(e.target.value)} />
+      </div>
+
+      {error && <p role="alert" className="text-sm text-rose-300">No se pudo leer la Biblioteca: {error}</p>}
+      {items === null && !error && <p className="text-sm text-zinc-500">Cargando…</p>}
+      {items !== null && lista.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-zinc-700 p-6 text-sm text-zinc-400">
+          {items.length === 0
+            ? <>Todavía no hay recursos. Empezá por los que más repetís: <b className="text-zinc-200">“Cómo darnos acceso a Meta Business”</b>, <b className="text-zinc-200">“Cómo darnos acceso a Instagram”</b> o el Excel corto de cliente ideal.</>
+            : 'No hay recursos con ese filtro.'}
+        </div>
+      )}
+
+      <ul className="grid gap-2.5 sm:grid-cols-2">
+        {lista.map((r) => (
+          <li key={r.id} className={`rounded-2xl border p-3.5 space-y-1.5 ${r.estado === 'archivado' ? 'border-dashed border-zinc-800 opacity-60' : 'border-zinc-800 bg-zinc-900/40'}`}>
+            <div className="flex items-start gap-2">
+              <a href={r.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 text-sm font-medium text-zinc-100 hover:text-sky-300">
+                {r.titulo} <ExternalLink className="inline h-3 w-3 opacity-60" />
+              </a>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.estado === 'probado' ? 'bg-emerald-400/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'}`}>{r.estado === 'probado' ? 'Probado' : r.estado === 'archivado' ? 'Archivado' : 'Borrador'}</span>
+            </div>
+            {r.descripcion && <p className="text-xs text-zinc-400 whitespace-pre-line">{r.descripcion}</p>}
+            <p className="flex flex-wrap gap-x-2 text-[11px] text-zinc-500">
+              <span>{r.area}</span><span>{ETAPA_LABEL[r.etapa]}</span>{r.hito && <span>{hitoLabel(r.hito)}</span>}{r.origen && <span>· nació con {r.origen}</span>}
+            </p>
+            <div className="flex gap-3 pt-1 text-[11px]">
+              <button type="button" onClick={() => { setForm({ ...r }); setFormError(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"><Pencil className="h-3 w-3" />Editar</button>
+              {r.estado === 'archivado'
+                ? <button type="button" onClick={() => cambiarEstado(r, 'borrador')} className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"><RotateCcw className="h-3 w-3" />Recuperar</button>
+                : <button type="button" onClick={() => cambiarEstado(r, 'archivado')} className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300"><Archive className="h-3 w-3" />Archivar</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {(items || []).some((r) => r.estado === 'archivado') && (
+        <label className="flex items-center gap-1.5 text-xs text-zinc-500"><input type="checkbox" checked={verArchivados} onChange={(e) => setVerArchivados(e.target.checked)} />Ver archivados</label>
+      )}
+    </div>
+  );
+};

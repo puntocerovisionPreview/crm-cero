@@ -12,6 +12,8 @@ export interface UltimoItem {
   link?: string;
   /** El link es una imagen: se muestra en el lugar */
   imagen?: string;
+  /** Video o archivo que se ve adentro del portal (iframe ya validado en publicAnnouncements) */
+  embed?: string;
   fijado?: boolean;
   /** Clave de "nuevo desde tu última visita" (las mismas de portalItemKeys) */
   nuevoKey?: string;
@@ -34,9 +36,10 @@ export function ultimoDelPortal(p: Pick<PafPortalDoc, 'anuncios' | 'entregas' | 
   const items: UltimoItem[] = [
     ...(p.anuncios || []).map((a): UltimoItem => ({
       key: `a:${a.id}`, nuevoKey: `a:${a.id}`, fecha: a.fecha,
-      tipo: esVideo(a.link) ? 'mensaje' : 'novedad',
+      tipo: esVideo(a.link) || a.embed ? 'mensaje' : 'novedad',
       ...(a.titulo ? { titulo: a.titulo } : {}), texto: a.texto,
       ...(a.link ? (esImagen(a.link) ? { imagen: a.link } : { link: a.link }) : {}),
+      ...(a.embed ? { embed: a.embed } : {}),
       ...(a.fijado ? { fijado: true } : {}),
     })),
     ...(p.entregas || []).filter((e) => e.fecha).map((e): UltimoItem => ({
