@@ -96,6 +96,8 @@ import { AgreementEditorView } from './AgreementEditorView';
 import { resolveProjectAgreement } from '../utils/paymentPlans';
 import { DEFAULT_USD_RATE } from '../utils/currency';
 import { ClientTimeline } from '../components/ClientTimeline';
+import { PafCamino } from '../components/PafCamino';
+import { republishIfPublished as republicarPortal } from '../portal/store';
 import { OnboardingTemplateCard } from '../components/OnboardingTemplateCard';
 import { History, CalendarDays as IconReunion, ChevronDown as IconPlegar, ListChecks as IconTareas } from 'lucide-react';
 
@@ -873,6 +875,17 @@ export const ClientDetailView: React.FC<Props> = ({
               );
             })}
           </div>
+
+          {/* El camino de PAF, a la vista apenas se abre el cliente (en "Portal" está dentro del panel) */}
+          {isPaf && currentSection !== 'portal' && (
+            <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={project.pafPortal?.hito}
+              onHito={(hito) => {
+                if (!project.pafPortal) return;
+                const updates = { pafPortal: { ...project.pafPortal, hito } };
+                onUpdateProject(project.id, updates);
+                republicarPortal({ ...project, ...updates }, meetings).catch(() => undefined);
+              }} />
+          )}
 
           {/* Las tres partes de la ficha */}
           <nav className={`sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-10 grid grid-cols-3 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/95 p-1 backdrop-blur-md ${isPaf || isWebClient ? 'lg:top-2' : ''}`} aria-label="Partes de la ficha">
