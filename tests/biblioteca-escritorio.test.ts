@@ -108,3 +108,14 @@ describe('Mi escritorio y Esta semana', () => {
     expect(a.find((x) => x.nombre === 'WhatsApp')?.url).toBe('https://wa.me/5491112345678');
   });
 });
+
+import { RECURSOS_INICIALES } from '../src/biblioteca/model';
+describe('Primeros recursos de la Biblioteca', () => {
+  it('son válidos, con IDs únicos y fijos', () => {
+    expect(new Set(RECURSOS_INICIALES.map((x) => x.id)).size).toBe(RECURSOS_INICIALES.length);
+    RECURSOS_INICIALES.forEach((x) => expect(validarRecurso(x)).toBeNull());
+  });
+  it('el video de bienvenida se ve adentro del portal', () => {
+    expect(embedUrl(RECURSOS_INICIALES[0].url)).toMatch(/\/preview$/);
+  });
+});

@@ -4,7 +4,7 @@ import type { Project } from '../types';
 import { newItemId } from '../panels/model';
 import { PRESENCIA_HITOS, safeHttpsUrl } from '../portal/model';
 import { AREAS, ETAPAS, ETAPA_LABEL, filtrarRecursos, hitoLabel, validarRecurso, type Area, type Etapa, type Recurso } from '../biblioteca/model';
-import { saveRecurso, subscribeBiblioteca } from '../biblioteca/store';
+import { saveRecurso, sembrarSiVacia, subscribeBiblioteca } from '../biblioteca/store';
 
 const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600';
 const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs ${on ? 'border-zinc-300 bg-zinc-100 text-zinc-900' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`;
@@ -26,7 +26,15 @@ export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: st
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState('');
 
-  useEffect(() => subscribeBiblioteca(setItems, (e) => setError(e.message)), []);
+  const sembrado = React.useRef(false);
+  useEffect(() => subscribeBiblioteca((list, desdeServidor) => {
+    setItems(list);
+    // La primera vez: carga los recursos que Claude encontró en el Drive
+    if (!sembrado.current && desdeServidor) {
+      sembrado.current = true;
+      sembrarSiVacia(list).then((ok) => ok && showToast('Cargamos los primeros 5 recursos de tu Drive')).catch((e: Error) => setError(e.message));
+    }
+  }, (e) => setError(e.message)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lista = useMemo(() => filtrarRecursos(items || [], { area, etapa, texto, verArchivados }), [items, area, etapa, texto, verArchivados]);
   const clientes = useMemo(() => [...new Set(projects.filter((p) => !p.isLead).map((p) => p.clientName.trim()).filter(Boolean))].sort(), [projects]);

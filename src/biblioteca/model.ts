@@ -162,3 +162,37 @@ export function clientesDelEscritorio(projects: Project[]): Project[] {
     .filter((p) => !p.archived && !p.isLead)
     .sort((a, b) => Number(b.serviceType === 'paf') - Number(a.serviceType === 'paf') || a.clientName.localeCompare(b.clientName));
 }
+
+// ---------- Primeros recursos (los encontró Claude en el Drive de Juan el 03/12/2026) ----------
+// Se cargan solos la primera vez que la Biblioteca está vacía. IDs fijos: cargarlos dos veces no duplica nada.
+const drive = (id: string) => `https://drive.google.com/file/d/${id}/view`;
+export const RECURSOS_INICIALES: Recurso[] = [
+  {
+    id: 'inicial-video-bienvenida', titulo: 'Video de bienvenida al Método PAF', url: drive('1Li88Hwtxw1ciPcgSheyIA-j_AensWmSJ'),
+    descripcion: 'Video corto de bienvenida (009_Bienvenida-Metodo-PAF.mp4). Se ve adentro del portal.',
+    textoPortal: 'Te dejamos un video corto para que veas cómo vamos a trabajar juntos.',
+    area: 'Método', etapa: 'P', hito: 1, estado: 'borrador', creadoEn: '2026-12-03T00:00:05.000Z',
+  },
+  {
+    id: 'inicial-pdf-bienvenida', titulo: 'Bienvenida (PDF del modelo)', url: drive('17lP_7q3wrrshYAdi5kUPGFSvsBWwpobe'),
+    descripcion: '00_BIENVENIDA.pdf de la carpeta modelo del cliente. Es el mismo que recibió Adrede.',
+    textoPortal: 'Acá tenés la bienvenida con todo lo que vamos a hacer y cómo.',
+    area: 'Método', etapa: 'P', hito: 1, estado: 'probado', origen: 'Adrede', creadoEn: '2026-12-03T00:00:04.000Z',
+  },
+  {
+    id: 'inicial-excel-cliente-ideal', titulo: 'Excel de cliente ideal, nicho y oferta (versión completa)', url: drive('11F2dtlB5rUGr_anm7XJakKpzsGIr3gBf'),
+    descripcion: 'Modelo de la carpeta del cliente. Ojo: el estándar ahora es el Excel corto (está en la compu, falta subirlo a Drive y cargarlo acá).',
+    area: 'Método', etapa: 'P', hito: 2, estado: 'probado', origen: 'Adrede', creadoEn: '2026-12-03T00:00:03.000Z',
+  },
+  {
+    id: 'inicial-excel-competidores', titulo: 'Excel de competidores (opcional)', url: drive('1P-FNXj5KMwNWF_BRvgXXUmE_rRMKHNCH'),
+    descripcion: 'Para que el estudio nos pase sus competidores antes del diagnóstico.',
+    textoPortal: 'Si podés, completá este Excel con 3 a 5 estudios que veas como competencia.',
+    area: 'Método', etapa: 'P', hito: 2, estado: 'borrador', creadoEn: '2026-12-03T00:00:02.000Z',
+  },
+  {
+    id: 'inicial-guia-meta-agent', titulo: 'Guía interna: carga y prueba de Meta Business Agent', url: 'https://docs.google.com/document/d/1iCyj0VJh3mT100nIheoNieETDrDBQhZUuqK2Al2ygj4/edit',
+    descripcion: 'Interna de .CERO (no va al portal del cliente).',
+    area: 'Herramientas', etapa: 'A', estado: 'borrador', creadoEn: '2026-12-03T00:00:01.000Z',
+  },
+];
