@@ -14,10 +14,17 @@ export function subscribeBiblioteca(onChanged: (items: Recurso[], desdeServidor:
   );
 }
 
-/** Una sola lectura (para el selector del portal: no queda escuchando) */
-export async function loadBiblioteca(): Promise<Recurso[]> {
+/** Caché de la lectura suelta: abrir varias fichas seguidas no vuelve a leer la colección */
+let cache: { at: number; items: Recurso[] } | null = null;
+const CACHE_MS = 5 * 60 * 1000;
+
+/** Una sola lectura (para la ficha y el selector del portal: no queda escuchando). Con caché de 5 minutos. */
+export async function loadBiblioteca(force = false): Promise<Recurso[]> {
+  if (!force && cache && Date.now() - cache.at < CACHE_MS) return cache.items;
   const snap = await getDocs(collection(db, BIBLIOTECA_COLLECTION));
-  return snap.docs.map((d) => ({ ...(d.data() as Recurso), id: d.id }));
+  const items = snap.docs.map((d) => ({ ...(d.data() as Recurso), id: d.id }));
+  cache = { at: Date.now(), items };
+  return items;
 }
 
 /** Si la Biblioteca está vacía, carga los primeros recursos (una sola vez: después ya no está vacía) */
@@ -28,6 +35,7 @@ export async function sembrarSiVacia(actuales: Recurso[]): Promise<boolean> {
 }
 
 export async function saveRecurso(r: Recurso): Promise<void> {
+  cache = null;
   const { id, ...data } = r;
   await setDoc(doc(db, BIBLIOTECA_COLLECTION, id), deepSanitize(data), { merge: true });
 }

@@ -33,6 +33,7 @@ import { recordatorioCobros, recordatorioPagos, recordatorioTareas } from '../sr
 import { PeriodicData, buildDayCloseNudge, buildMonthClose, buildPafReport, buildProspectingWeek, buildTop3Section, buildWeeklyCollections } from '../src/automation/periodicMessages';
 import { registerDriveOAuth, driveConfigured, integrationRef } from './driveOAuth';
 import { registerWebAutomationRoutes } from './webAutomationRoutes';
+import { registerBibliotecaUpload } from './bibliotecaUpload';
 import { processWebQueue } from './webAutomation';
 
 /**
@@ -457,6 +458,8 @@ export function registerAutomationRoutes(app: express.Express, requireOwner: exp
     if (db) await notifyAll(db, title, body, '/ajustes/estado', 'receta-web');
   };
   registerDriveOAuth(app, requireOwner, getAdminDb);
+  // Biblioteca: subir un archivo a la carpeta de Drive que crea el CRM
+  registerBibliotecaUpload(app, requireOwner, getAdminDb);
   registerWebAutomationRoutes(app, requireOwner, getAdminDb, automationNotice);
   // Notificaciones push nativas (activar en cada dispositivo, prueba)
   registerPushRoutes(app, requireOwner, getAdminDb);

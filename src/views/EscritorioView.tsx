@@ -7,7 +7,7 @@ import {
   LINKS_SUGERIDOS, accesosDeCliente, chatDeCliente, clientesDelEscritorio, hitoLabel, limpiarSemana, lunesDe, recursosParaHito, semanaVieja,
   type EscritorioDoc, type LinkEscritorio, type PropuestaSemana, type Recurso,
 } from '../biblioteca/model';
-import { saveEscritorio, subscribeBiblioteca, subscribeEscritorio } from '../biblioteca/store';
+import { loadBiblioteca, saveEscritorio, subscribeEscritorio } from '../biblioteca/store';
 
 const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600';
 const pill = 'inline-flex items-center gap-1 rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800/60';
@@ -16,15 +16,26 @@ const pill = 'inline-flex items-center gap-1 rounded-full border border-zinc-700
  * Mi escritorio: lo que se abre todos los días, en una pantalla.
  * Arriba "Esta semana" (3 propuestas), después los accesos generales y los de cada cliente.
  */
-export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: string) => void; showToast: (msg: string) => void }> = ({ projects, navigate, showToast }) => {
+export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: string) => void; showToast: (msg: string) => void; onUpdateProject?: (id: string, updates: Partial<Project>) => void }> = ({ projects, navigate, showToast, onUpdateProject }) => {
   const [doc, setDoc] = useState<EscritorioDoc | null>(null);
   const [recursos, setRecursos] = useState<Recurso[]>([]);
   const [error, setError] = useState('');
   const [editSemana, setEditSemana] = useState<PropuestaSemana[] | null>(null);
   const [editLinks, setEditLinks] = useState<LinkEscritorio[] | null>(null);
+  /** Asana y chat de Claude de un cliente (se guardan en su ficha) */
+  const [editCliente, setEditCliente] = useState<{ id: string; asana: string; chat: string } | null>(null);
+  const guardarCliente = () => {
+    if (!editCliente || !onUpdateProject) return;
+    const asana = editCliente.asana.trim();
+    if (asana && !safeHttpsUrl(asana)) { setError('El link de Asana tiene que empezar con https://'); return; }
+    onUpdateProject(editCliente.id, { asanaUrl: asana ? safeHttpsUrl(asana)! : '', chatClaude: editCliente.chat.trim() });
+    setEditCliente(null);
+    showToast('Guardado en su ficha');
+  };
 
   useEffect(() => subscribeEscritorio(setDoc, (e) => setError(e.message)), []);
-  useEffect(() => subscribeBiblioteca(setRecursos), []);
+  // Una lectura con caché (la comparte con la ficha del cliente): no queda escuchando la Biblioteca
+  useEffect(() => { loadBiblioteca().then(setRecursos).catch(() => undefined); }, []);
 
   const clientes = useMemo(() => clientesDelEscritorio(projects), [projects]);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -160,7 +171,21 @@ export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: st
                   ))}
                   {accesos.length === 0 && <span className="text-xs text-zinc-500">Sin links cargados (Drive, WhatsApp…): cargalos en su ficha.</span>}
                 </div>
-                <p className="flex items-center gap-1 text-[11px] text-zinc-500"><MessageSquare className="h-3 w-3" />Chat de Claude: <code className="text-zinc-400">{chatDeCliente(p)}</code></p>
+                {editCliente?.id === p.id ? (
+                  <div className="space-y-1.5 rounded-lg border border-zinc-700 p-2">
+                    <input className={input} value={editCliente.asana} placeholder="Link de su proyecto en Asana (https://app.asana.com/…)" onChange={(e) => setEditCliente({ ...editCliente, asana: e.target.value })} />
+                    <input className={input} value={editCliente.chat} placeholder={`Chat de Claude (ej. 06_CLIENTES/${p.clientName.split(' ')[0]})`} onChange={(e) => setEditCliente({ ...editCliente, chat: e.target.value })} />
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={guardarCliente} className="btn-solid-primary px-3 py-1 text-xs">Guardar</button>
+                      <button type="button" onClick={() => setEditCliente(null)} className="text-xs text-zinc-500 hover:text-zinc-300">Cancelar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="flex items-center gap-1 text-[11px] text-zinc-500">
+                    <MessageSquare className="h-3 w-3" />Chat de Claude: <code className="text-zinc-400">{chatDeCliente(p)}</code>
+                    {onUpdateProject && <button type="button" onClick={() => setEditCliente({ id: p.id, asana: p.asanaUrl || '', chat: p.chatClaude || '' })} className="ml-auto inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-200"><Pencil className="h-3 w-3" />{p.asanaUrl ? 'Asana y chat' : 'Sumar Asana y chat'}</button>}
+                  </p>
+                )}
                 {sugeridos.length > 0 && (
                   <div className="border-t border-zinc-800 pt-2">
                     <p className="text-[11px] text-zinc-500">De la Biblioteca para esta etapa:</p>

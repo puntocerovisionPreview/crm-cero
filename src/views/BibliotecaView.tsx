@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Archive, ExternalLink, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Archive, ExternalLink, Loader2, Pencil, Plus, RotateCcw, Upload } from 'lucide-react';
+import { getAuthHeaders } from '../utils/authAccess';
 import type { Project } from '../types';
 import { newItemId } from '../panels/model';
 import { PRESENCIA_HITOS, safeHttpsUrl } from '../portal/model';
@@ -25,6 +26,30 @@ export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: st
   const [verArchivados, setVerArchivados] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
   const [formError, setFormError] = useState('');
+  const [subiendo, setSubiendo] = useState(false);
+  const [compartir, setCompartir] = useState(true);
+
+  /** Sube el archivo a la carpeta "Biblioteca .CERO (CRM)" del Drive y completa el link */
+  const subir = async (file: File) => {
+    if (!form) return;
+    if (file.size > 30 * 1024 * 1024) { setFormError('Pesa más de 30 MB: subilo a Drive a mano y pegá el link.'); return; }
+    setSubiendo(true); setFormError('');
+    try {
+      const r = await fetch('/api/biblioteca/subir', {
+        method: 'POST',
+        headers: { ...(await getAuthHeaders()), 'Content-Type': file.type || 'application/octet-stream', 'x-nombre': encodeURIComponent(file.name), ...(compartir ? { 'x-compartir': '1' } : {}) },
+        body: file,
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || `No se pudo subir (${r.status}).`);
+      setForm((f) => (f ? { ...f, url: data.url, titulo: f.titulo.trim() || file.name.replace(/\.[^.]+$/, '') } : f));
+      showToast(data.compartido ? 'Subido a Drive: cualquiera con el link lo puede ver' : 'Subido a Drive (privado)');
+    } catch (e) {
+      setFormError((e as Error).message);
+    } finally {
+      setSubiendo(false);
+    }
+  };
 
   const sembrado = React.useRef(false);
   useEffect(() => subscribeBiblioteca((list, desdeServidor) => {
@@ -76,6 +101,14 @@ export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: st
           <div className="grid gap-2 sm:grid-cols-2">
             <input className={input} value={form.titulo} placeholder="Título (ej: Cómo darnos acceso a Meta Business)" onChange={(e) => setForm({ ...form, titulo: e.target.value })} />
             <input className={input} value={form.url} placeholder="Link https:// (Drive, YouTube, Loom, web)" onChange={(e) => setForm({ ...form, url: e.target.value })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-zinc-200 hover:border-zinc-500 ${subiendo ? 'pointer-events-none opacity-60' : ''}`}>
+              {subiendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}{subiendo ? 'Subiendo…' : 'O subí un archivo'}
+              <input type="file" className="hidden" disabled={subiendo} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) subir(f); }} />
+            </label>
+            <label className="flex items-center gap-1.5 text-zinc-400"><input type="checkbox" checked={compartir} onChange={(e) => setCompartir(e.target.checked)} />Cualquiera con el link lo puede ver (hace falta para mandarlo a un cliente; sacalo si es interno)</label>
+            <span className="text-[11px] text-zinc-500">Va a tu Drive, carpeta “Biblioteca .CERO (CRM)”. Hasta 30 MB.</span>
           </div>
           <textarea className={input} rows={2} value={form.descripcion || ''} placeholder="Para qué sirve (lo ves vos)" onChange={(e) => setForm({ ...form, descripcion: e.target.value })} />
           <textarea className={input} rows={2} value={form.textoPortal || ''} placeholder="Texto para el estudio si lo mandás a su portal (opcional)" onChange={(e) => setForm({ ...form, textoPortal: e.target.value })} />

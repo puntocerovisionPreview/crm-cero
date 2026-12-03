@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
 import { shrinkLogo } from '../utils/logoImage';
 import { AgendaMeeting, AgendaTask, Project } from '../types';
 import { newItemId } from '../panels/model';
@@ -23,6 +23,7 @@ import { aplicarAlta } from '../portal/altaLinks';
 import { PafMeetingsSection } from './PafMeetingsSection';
 import { PafWeekGoals } from './PafWeekGoals';
 import { PafAnnouncements } from './PafAnnouncements';
+import { PafBloques } from './PafBloques';
 import { PafNovedadBox } from './PafNovedadBox';
 import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
@@ -58,11 +59,12 @@ type Props = {
 };
 
 type Section = 'plan' | 'inicio' | 'tareas' | 'reuniones' | 'entregas' | 'archivos' | 'ajustes';
-type Adding = null | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
+type Adding = null | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
 
 /** Acciones rápidas: cada una abre su sección con el formulario listo */
 const QUICK: { id: Exclude<Adding, null>; label: string; hint: string; icon: React.ElementType; section: Section }[] = [
   { id: 'anuncio', label: 'Anuncio', hint: 'Lo primero que lee', icon: Megaphone, section: 'inicio' },
+  { id: 'bloque', label: 'Al portal', hint: 'Link, video, archivo o texto', icon: LayoutPanelTop, section: 'inicio' },
   { id: 'tarea', label: 'Tarea', hint: 'Algo que tiene que hacer', icon: ListChecks, section: 'tareas' },
   { id: 'reunion', label: 'Reunión', hint: 'Va a tu Calendar', icon: CalendarPlus, section: 'reuniones' },
   { id: 'acuerdo', label: 'Acuerdos', hint: 'Lo que hablamos', icon: NotebookPen, section: 'reuniones' },
@@ -151,7 +153,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       </button>
 
       {/* Acciones rápidas: lo que más hacés, a un toque */}
-      <div className={`grid-cols-4 gap-2 ${masOpciones || adding ? 'grid' : 'hidden'}`} role="toolbar" aria-label="Agregar al portal">
+      <div className={`grid-cols-3 sm:grid-cols-5 gap-2 ${masOpciones || adding ? 'grid' : 'hidden'}`} role="toolbar" aria-label="Agregar al portal">
         {QUICK.map((q) => {
           const QIcon = q.icon;
           const active = adding === q.id;
@@ -239,6 +241,10 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
                 {(project.pafAnuncios || []).length > 0 || adding === 'anuncio'
                   ? <PafAnnouncements project={project} meetings={meetings} onUpdateProject={onUpdateProject} showForm={adding === 'anuncio'} onDone={done} bare />
                   : <Empty>Sin anuncios.</Empty>}
+              </Card>
+
+              <Card title="Portal libre" hint="Links, videos, archivos de Drive, textos y recursos de la Biblioteca. El ojo muestra u oculta; las flechas ordenan; el grupo los junta bajo un título." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
+                <PafBloques project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'bloque'} onDone={done} />
               </Card>
 
               <Card title="Tus números" hint="Solo los reales, con fuente y período. El cliente los ve si prendés “Tus números” en Ajustes.">

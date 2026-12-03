@@ -397,6 +397,11 @@ export interface Project {
   pafArranque?: import('./portal/arranque').PafArranque;
   pafDrive?: import('./portal/model').PafDriveLinks; // Carpetas pegadas a mano (si el script todavía no las devolvió)
   pafAnuncios?: import('./portal/model').PafAnnouncement[]; // Anuncios para el estudio (ve los publicados)
+  pafBloques?: import('./portal/bloques').PafBloque[]; // Portal libre: links, videos, archivos y textos (ve los visibles)
+  /** Link al proyecto del estudio en Asana (Mi escritorio) */
+  asanaUrl?: string;
+  /** Carpeta del chat de Claude del cliente (ej. 06_CLIENTES/Adrede). Si falta, se deduce del nombre */
+  chatClaude?: string;
   pafResumenes?: import('./portal/model').PafMeetingSummary[]; // Acuerdos y próximos pasos de cada reunión (el estudio ve los publicados)
   pafTareas?: import('./portal/model').PafTask[]; // Tareas del estudio: el cliente ve solo las habilitadas
   pafHitos?: import('./portal/model').PafHitoConfirmado[]; // Hitos de Presencia confirmados (con evidencia privada)

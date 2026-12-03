@@ -9,6 +9,8 @@
  * Lógica pura: la usan la app y los tests.
  */
 
+import { publicBloques, type PafBloque } from './bloques';
+
 export const PAF_PORTAL_COLLECTION = 'paf_portal';
 
 /** Los 5 hitos de Presencia que muestra el portal (Adquisición y Conversión todavía no van) */
@@ -71,7 +73,7 @@ export interface PafPortalDraft {
 }
 
 /** Secciones del portal que Juan puede mostrar u ocultar */
-export type PortalSeccion = 'novedades' | 'proximaAccion' | 'enMarcha' | 'tuMes' | 'numeros' | 'recorrido' | 'anuncios' | 'semana' | 'tareas' | 'reuniones' | 'reunionesAcuerdo' | 'acuerdos' | 'entregas' | 'reportes' | 'materiales' | 'contenido' | 'cicloCM' | 'accesos';
+export type PortalSeccion = 'novedades' | 'proximaAccion' | 'enMarcha' | 'tuMes' | 'numeros' | 'recorrido' | 'anuncios' | 'semana' | 'tareas' | 'reuniones' | 'reunionesAcuerdo' | 'acuerdos' | 'entregas' | 'reportes' | 'materiales' | 'contenido' | 'cicloCM' | 'accesos' | 'bloques';
 export const PORTAL_SECCIONES: { id: PortalSeccion; label: string; hint: string; porDefecto: boolean }[] = [
   { id: 'novedades', label: 'Desde tu última visita', hint: 'Resumen de lo nuevo arriba de todo', porDefecto: true },
   { id: 'proximaAccion', label: 'Lo de ahora', hint: 'En Inicio, una carta a la vez: lo que le toca y tu devolución juntos', porDefecto: true },
@@ -80,6 +82,7 @@ export const PORTAL_SECCIONES: { id: PortalSeccion; label: string; hint: string;
   { id: 'tuMes', label: 'Tu mes', hint: 'Resumen del mes armado con tus reportes', porDefecto: true },
   { id: 'numeros', label: 'Tus números', hint: 'Consultas, reuniones, propuestas… los cargás vos', porDefecto: false },
   { id: 'anuncios', label: 'Anuncios', hint: 'Lo que fijás arriba', porDefecto: true },
+  { id: 'bloques', label: 'Para vos (portal libre)', hint: 'Los bloques que agregás: links, videos, archivos y textos, agrupados por título', porDefecto: true },
   { id: 'semana', label: 'Esta semana', hint: 'Foco y objetivos de la semana', porDefecto: true },
   { id: 'tareas', label: 'Tareas', hint: 'Lo que necesitamos de su lado, ordenado en cartas', porDefecto: true },
   { id: 'reuniones', label: 'Próxima reunión', hint: 'Con objetivo y qué preparar', porDefecto: true },
@@ -336,6 +339,8 @@ export interface PafPortalDoc {
   arranque?: { pendiente: boolean; creando?: boolean } | null;
   /** Anuncios publicados: fijados primero, después los más nuevos */
   anuncios?: PafPortalAnnouncement[];
+  /** Portal libre: bloques visibles, en el orden de Juan */
+  bloques?: import('./bloques').PafPortalBloque[];
   /** Si es false, el portal oculta la etapa, la barra y el paso a paso */
   mostrarAvance?: boolean;
   /** Hitos que Juan confirmó (el avance se cuenta por estos, nunca por fechas) */
@@ -416,7 +421,7 @@ export function safeHttpsUrl(value: string): string | null {
  * pasa "de arrastre". Devuelve los errores para mostrarlos en la ficha.
  */
 export function buildPafPortal(
-  input: { clienteId?: string; estudio: string; draft: PafPortalDraft; tareas?: PafPortalTask[]; entregas?: PafPortalDelivery[]; proximaReunion?: PafPortalDoc['proximaReunion']; semana?: PafPortalDoc['semana']; reuniones?: PafPortalDoc['reuniones']; anuncios?: PafPortalAnnouncement[]; privados?: (string | undefined)[]; hitosCompletados?: number[]; recorrido?: Recorrido; etapa?: Etapa; etapas?: Etapa[]; enMarcha?: PafPortalDoc['enMarcha']; reunionesHechas?: number; reunionPorConfirmar?: PafPortalDoc['reunionPorConfirmar']; reportes?: PafReporte[]; pasos?: import('./pasos').PafPortalPaso[]; arranque?: PafPortalDoc['arranque'] },
+  input: { clienteId?: string; estudio: string; draft: PafPortalDraft; tareas?: PafPortalTask[]; entregas?: PafPortalDelivery[]; proximaReunion?: PafPortalDoc['proximaReunion']; semana?: PafPortalDoc['semana']; reuniones?: PafPortalDoc['reuniones']; anuncios?: PafPortalAnnouncement[]; privados?: (string | undefined)[]; hitosCompletados?: number[]; recorrido?: Recorrido; etapa?: Etapa; etapas?: Etapa[]; enMarcha?: PafPortalDoc['enMarcha']; reunionesHechas?: number; reunionPorConfirmar?: PafPortalDoc['reunionPorConfirmar']; reportes?: PafReporte[]; pasos?: import('./pasos').PafPortalPaso[]; arranque?: PafPortalDoc['arranque']; bloques?: import('./bloques').PafPortalBloque[] },
   now = new Date().toISOString()
 ): { doc: PafPortalDoc } | { errors: string[] } {
   const errors: string[] = [];
@@ -468,6 +473,7 @@ export function buildPafPortal(
       reuniones: ver.acuerdos ? input.reuniones || [] : [],
       accesos: ver.accesos ? accesos : [],
       anuncios: ver.anuncios ? input.anuncios || [] : [],
+      bloques: ver.bloques ? input.bloques || [] : [],
       mostrarAvance: input.draft.mostrarAvance !== false,
       hitosCompletados: hitosCompletados((input.hitosCompletados || []).map((hito) => ({ hito, fecha: '', evidencia: '' }))),
       recorrido: input.recorrido === 'web' ? 'web' : 'presencia',
@@ -555,7 +561,7 @@ export function arranqueDelPortal(p: { pafAltaNueva?: boolean; pafArranque?: { e
 }
 
 export function portalFromProject(
-  project: { id: string; clientName: string; pafClienteId?: string; pafAltaNueva?: boolean; pafArranque?: { enviadoEn?: string; estado?: string }; pafPortal?: PafPortalDraft; pafTareas?: PafTask[]; pafEntregas?: PafDelivery[]; pafDrive?: PafDriveLinks; pafStartDate?: string; startDate?: string; pafResumenes?: PafMeetingSummary[]; pafAnuncios?: PafAnnouncement[]; pafHitos?: PafHitoConfirmado[]; pafReportes?: PafReporte[]; serviceType?: string; projectType?: string; pafEtapa?: Etapa; pafEtapasContratadas?: Etapa[] },
+  project: { id: string; clientName: string; pafClienteId?: string; pafAltaNueva?: boolean; pafArranque?: { enviadoEn?: string; estado?: string }; pafPortal?: PafPortalDraft; pafTareas?: PafTask[]; pafEntregas?: PafDelivery[]; pafDrive?: PafDriveLinks; pafStartDate?: string; startDate?: string; pafResumenes?: PafMeetingSummary[]; pafAnuncios?: PafAnnouncement[]; pafHitos?: PafHitoConfirmado[]; pafReportes?: PafReporte[]; pafBloques?: PafBloque[]; serviceType?: string; projectType?: string; pafEtapa?: Etapa; pafEtapasContratadas?: Etapa[] },
   meetings: Parameters<typeof nextMeeting>[0],
   draft: PafPortalDraft = project.pafPortal || emptyPortalDraft(),
   clienteId = project.pafClienteId,
@@ -587,6 +593,7 @@ export function portalFromProject(
       reunionPorConfirmar: meetingPorConfirmar(meetings as Parameters<typeof meetingPorConfirmar>[0], project.id),
       reportes: project.pafReportes,
       privados: [project.pafDrive?.carpetaInterna, project.pafDrive?.ficha, ...privados],
+      bloques: publicBloques(project.pafBloques, [project.pafDrive?.carpetaInterna, project.pafDrive?.ficha, ...privados]),
     },
     now.toISOString()
   );

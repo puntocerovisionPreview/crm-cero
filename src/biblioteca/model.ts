@@ -147,6 +147,7 @@ export function accesosDeCliente(p: Project, origin = ''): AccesoCliente[] {
   add('Instagram', p.instagramUrl);
   add('Google', p.googleMapsUrl);
   add('Web', p.websiteUrl);
+  add('Asana', p.asanaUrl);
   add('Carpeta de venta', p.carpetaUrl, true);
   if (p.pafPortal) for (const a of draftAccesos(p.pafPortal)) add(a.nombre, a.url);
   for (const k of p.keyLinks || []) add(k.title, k.url);
@@ -154,7 +155,7 @@ export function accesosDeCliente(p: Project, origin = ''): AccesoCliente[] {
 }
 
 /** El chat de Claude de cada cliente se abre en su carpeta */
-export const chatDeCliente = (p: Pick<Project, 'clientName'>) => `06_CLIENTES/${p.clientName.trim()}`;
+export const chatDeCliente = (p: Pick<Project, 'clientName' | 'chatClaude'>) => p.chatClaude?.trim() || `06_CLIENTES/${p.clientName.trim()}`;
 
 /** Clientes activos que van en el escritorio: PAF primero, sin posibles ni archivados */
 export function clientesDelEscritorio(projects: Project[]): Project[] {

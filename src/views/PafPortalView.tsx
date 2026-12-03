@@ -13,6 +13,7 @@ import { ETAPAS, type Etapa } from '../portal/presencia';
 import { MATERIALES, type MaterialKey, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, hitoInfoDe, hitosDe, seccionesVisibles, type Recorrido } from '../portal/model';
 import { PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
 import { EmbedFrame, Festejo, LoUltimo, saludoDelMomento, useFestejo } from './portal/PortalUltimo';
+import { PortalBloques } from './portal/PortalBloques';
 import { ArranqueCreando, ArranqueForm } from './portal/PortalArranque';
 import { bloquesBienvenida } from '../portal/bienvenida';
 import { PASO_ESTADO_LABEL, armarPasos, pasosPorHito, type PasoEstado, type PortalPaso } from '../portal/pasos';
@@ -66,7 +67,12 @@ const DEMO: PafPortalDoc = {
   enMarcha: [{ texto: 'Preparando: Informe de diagnóstico y metas', quien: 'cero' }, { texto: 'La propuesta de contenido del jueves', quien: 'cm' }],
   numeros: [{ label: 'Seguidores', valor: '1.240', fuente: 'Instagram, hoy' }, { label: 'Publicaciones del mes', valor: '9', fuente: 'Instagram, últimos 30 días' }],
   reportes: [{ id: 'rp', desde: '2026-10-27', hasta: '2026-11-02', hicimos: '- Reunión de arranque\n- Excel de cliente ideal explicado', aprobaste: '- Formulario de arranque', falta: '- Completar el Excel', viene: '- Devolución del kit', numeros: '' }],
-  secciones: { novedades: true, proximaAccion: true, enMarcha: true, tuMes: true, numeros: true, recorrido: true, anuncios: true, semana: true, tareas: true, reuniones: true, reunionesAcuerdo: true, acuerdos: true, entregas: true, reportes: true, materiales: true, contenido: true, cicloCM: true, accesos: true },
+  secciones: { novedades: true, proximaAccion: true, enMarcha: true, tuMes: true, numeros: true, recorrido: true, anuncios: true, semana: true, tareas: true, reuniones: true, reunionesAcuerdo: true, acuerdos: true, entregas: true, reportes: true, materiales: true, contenido: true, cicloCM: true, accesos: true, bloques: true },
+  bloques: [
+    { id: 'b1', tipo: 'video', titulo: 'Cómo darnos acceso a tu Meta Business', texto: 'Son 2 minutos. Seguí los pasos y avisanos por WhatsApp cuando esté.', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', embed: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', grupo: 'Accesos' },
+    { id: 'b2', tipo: 'link', titulo: 'Formulario de accesos', url: 'https://tally.so/', grupo: 'Accesos' },
+    { id: 'b3', tipo: 'texto', titulo: 'Para esta semana', texto: 'Elegí 3 obras que te representen y subí las fotos a Materiales › Proyectos.', grupo: 'Tu semana' },
+  ],
   gestionContenido: 'https://app.asana.com/',
   materiales: { proyectos: 'https://drive.google.com/', equipo: 'https://drive.google.com/', referencias: 'https://drive.google.com/', registro: 'https://drive.google.com/' },
   reunionesAcuerdo: { total: 8, hechas: 3 },
@@ -529,6 +535,9 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                 </div>
               </section>
             )}
+
+            {/* Portal libre: lo que Juan agregó (links, videos, archivos y textos), agrupado por título */}
+            {ver.bloques && (p.bloques || []).length > 0 && <PortalBloques bloques={p.bloques!} />}
 
             {!readOnly && <button type="button" onClick={() => setShowWelcome(true)} className="text-xs text-[var(--text-tertiary)] underline underline-offset-4 hover:text-[var(--text-primary)]">Ver la guía de cómo usar tu portal</button>}
           </div>
