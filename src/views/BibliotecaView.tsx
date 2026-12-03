@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Archive, ExternalLink, Loader2, Pencil, Plus, RotateCcw, Upload } from 'lucide-react';
 import { getAuthHeaders } from '../utils/authAccess';
-import type { Project } from '../types';
+import type { AgendaMeeting, Project } from '../types';
+import { clientesConRecurso, habilitarRecurso, modoDeRecurso, type ModoHabilitar } from '../portal/camino';
+import { republishIfPublished } from '../portal/store';
+import { conHistorial } from '../portal/historial';
 import { newItemId } from '../panels/model';
 import { PRESENCIA_HITOS, safeHttpsUrl } from '../portal/model';
 import { AREAS, ETAPAS, ETAPA_LABEL, filtrarRecursos, hitoLabel, validarRecurso, type Area, type Etapa, type Recurso } from '../biblioteca/model';
@@ -17,7 +20,22 @@ const vacio = (): Form => ({ id: newItemId(), titulo: '', url: '', area: 'Métod
  * Biblioteca: guías, videos y modelos que se reutilizan con todos los clientes.
  * Los archivos viven en Drive (o YouTube/Loom); acá queda el link, la etapa y de qué cliente salió.
  */
-export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: string) => void }> = ({ projects, showToast }) => {
+export const BibliotecaView: React.FC<{ projects: Project[]; meetings?: AgendaMeeting[]; showToast: (msg: string) => void; onUpdateProject?: (id: string, updates: Partial<Project>) => void }> = ({ projects, meetings = [], showToast, onUpdateProject }) => {
+  // "Habilitar a…": a qué recurso le abriste la lista de clientes
+  const [habilitando, setHabilitando] = useState<string | null>(null);
+  const clientesPaf = useMemo(() => projects.filter((p) => !p.archived && !p.isLead && p.serviceType === 'paf' && p.pafClienteId), [projects]);
+  const habilitar = (p: Project, r: Recurso, modo: ModoHabilitar) => {
+    if (!onUpdateProject) return;
+    try {
+      const antes = modoDeRecurso(p, r.id);
+      const cambios = habilitarRecurso(p, r, modo, { id: newItemId(), ahora: new Date().toISOString(), grupo: 'De la Biblioteca' });
+      const nota = antes === modo ? `Le sacó «${r.titulo}»` : `Le habilitó para ${modo === 'ver' ? 'ver' : 'completar'} «${r.titulo}»`;
+      const updates = { ...cambios, ...conHistorial(p, nota) };
+      onUpdateProject(p.id, updates);
+      republishIfPublished({ ...p, ...updates }, meetings).catch((e: Error) => showToast(`No se pudo actualizar su portal: ${e.message}`));
+      showToast(antes === modo ? `Se lo sacaste a ${p.clientName}` : `Listo: ${p.clientName} lo ${modo === 'ver' ? 've en su portal' : 'tiene para completar'}`);
+    } catch (e) { showToast((e as Error).message); }
+  };
   const [items, setItems] = useState<Recurso[] | null>(null);
   const [error, setError] = useState('');
   const [area, setArea] = useState<Area | ''>('');
@@ -157,6 +175,21 @@ export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: st
         </div>
       )}
 
+      {(items || []).some((r) => r.estado === 'borrador' && r.origen) && (
+        <section aria-label="Nació con un cliente" className="rounded-2xl border border-orange-400/25 bg-gradient-to-r from-orange-400/[0.08] to-violet-400/[0.05] p-3 space-y-2">
+          <p className="text-sm font-semibold text-zinc-100">Nació con un cliente <span className="text-xs font-normal text-zinc-400">· lo que entregaste y guardaste. Si sirve para todos, pasalo a probado.</span></p>
+          <div className="flex flex-wrap gap-2">
+            {(items || []).filter((r) => r.estado === 'borrador' && r.origen).slice(0, 8).map((r) => (
+              <span key={r.id} className="inline-flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/70 py-1 pl-2.5 pr-1 text-xs">
+                <span className="rounded bg-zinc-100 px-1.5 text-[10px] font-bold text-zinc-900">{r.origen}</span>
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-zinc-200 hover:text-sky-300">{r.titulo}</a>
+                <button type="button" onClick={() => cambiarEstado(r, 'probado')} className="rounded-lg bg-zinc-800 px-2 py-1 text-[11px] font-semibold text-zinc-100 hover:bg-emerald-500/30">Pasar a probado</button>
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       <ul className="grid gap-2.5 sm:grid-cols-2">
         {lista.map((r) => (
           <li key={r.id} className={`rounded-2xl border p-3.5 space-y-1.5 ${r.estado === 'archivado' ? 'border-dashed border-zinc-800 opacity-60' : 'border-zinc-800 bg-zinc-900/40'}`}>
@@ -170,7 +203,27 @@ export const BibliotecaView: React.FC<{ projects: Project[]; showToast: (msg: st
             <p className="flex flex-wrap gap-x-2 text-[11px] text-zinc-500">
               <span>{r.area}</span><span>{ETAPA_LABEL[r.etapa]}</span>{r.hito && <span>{hitoLabel(r.hito)}</span>}{r.origen && <span>· nació con {r.origen}</span>}
             </p>
+            {(() => {
+              const tienen = clientesConRecurso(projects, r);
+              return <p className="text-[11px] text-zinc-500">{tienen.length ? <>Lo tiene{tienen.length > 1 ? 'n' : ''}: <span className="text-zinc-300">{tienen.join(', ')}</span></> : 'Ningún cliente lo tiene todavía'}</p>;
+            })()}
+            {habilitando === r.id && (
+              <ul className="space-y-1 rounded-lg border border-zinc-800 p-1.5" aria-label="Habilitar a un cliente">
+                {clientesPaf.length === 0 && <li className="text-[11px] text-zinc-500">No hay clientes PAF activos.</li>}
+                {clientesPaf.map((p) => {
+                  const m = modoDeRecurso(p, r.id);
+                  return (
+                    <li key={p.id} className="flex items-center gap-2 text-xs">
+                      <span className="flex-1 text-zinc-200">{p.clientName}</span>
+                      <button type="button" onClick={() => habilitar(p, r, 'ver')} aria-pressed={m === 'ver'} className={`rounded-md border px-2 py-1 text-[10px] font-bold ${m === 'ver' ? 'border-emerald-400 bg-emerald-400 text-zinc-950' : 'border-zinc-700 text-zinc-300'}`}>{m === 'ver' ? '✓ Lo ve' : 'Para ver'}</button>
+                      <button type="button" onClick={() => habilitar(p, r, 'completar')} aria-pressed={m === 'completar'} className={`rounded-md border px-2 py-1 text-[10px] font-bold ${m === 'completar' ? 'border-sky-400 bg-sky-400 text-zinc-950' : 'border-zinc-700 text-zinc-300'}`}>{m === 'completar' ? '✓ Completa' : 'Para completar'}</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <div className="flex gap-3 pt-1 text-[11px]">
+              {onUpdateProject && r.estado !== 'archivado' && <button type="button" onClick={() => setHabilitando(habilitando === r.id ? null : r.id)} aria-expanded={habilitando === r.id} className="font-semibold text-orange-300 hover:text-orange-200">Habilitar a…</button>}
               <button type="button" onClick={() => { setForm({ ...r }); setFormError(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"><Pencil className="h-3 w-3" />Editar</button>
               {r.estado === 'archivado'
                 ? <button type="button" onClick={() => cambiarEstado(r, 'borrador')} className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"><RotateCcw className="h-3 w-3" />Recuperar</button>

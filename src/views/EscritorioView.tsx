@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Check, ExternalLink, Lock, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { Project } from '../types';
+import type { AgendaMeeting, Project } from '../types';
+import { useVisitas } from '../portal/useVisitas';
+import { saludCliente } from '../portal/salud';
+import { pasoAhora, pasosSiguientes } from '../portal/camino';
 import { newItemId } from '../panels/model';
 import { safeHttpsUrl } from '../portal/model';
 import {
@@ -16,7 +19,9 @@ const pill = 'inline-flex items-center gap-1 rounded-full border border-zinc-700
  * Mi escritorio: lo que se abre todos los días, en una pantalla.
  * Arriba "Esta semana" (3 propuestas), después los accesos generales y los de cada cliente.
  */
-export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: string) => void; showToast: (msg: string) => void; onUpdateProject?: (id: string, updates: Partial<Project>) => void }> = ({ projects, navigate, showToast, onUpdateProject }) => {
+export const EscritorioView: React.FC<{ projects: Project[]; meetings?: AgendaMeeting[]; navigate: (path: string) => void; showToast: (msg: string) => void; onUpdateProject?: (id: string, updates: Partial<Project>) => void }> = ({ projects, meetings = [], navigate, showToast, onUpdateProject }) => {
+  const visitas = useVisitas();
+  const today = new Date().toLocaleDateString('en-CA');
   const [doc, setDoc] = useState<EscritorioDoc | null>(null);
   const [recursos, setRecursos] = useState<Recurso[]>([]);
   const [error, setError] = useState('');
@@ -157,12 +162,28 @@ export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: st
             const accesos = accesosDeCliente(p, origin);
             const hito = p.pafPortal?.hito;
             const sugeridos = p.serviceType === 'paf' && hito ? recursosParaHito(recursos, hito).slice(0, 3) : [];
+            // Semáforo: verde al día, ámbar para mirar, rojo para atender hoy
+            const salud = saludCliente(p, { meetings, visita: p.pafClienteId ? visitas.get(p.pafClienteId) : undefined, today });
+            const luz = SEMAFORO[salud.nivel];
+            const paso = p.serviceType === 'paf' ? pasoAhora(p) : undefined;
+            const despues = paso ? pasosSiguientes(p, 1)[0] : undefined;
             return (
               <li key={p.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-3.5 space-y-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <button type="button" onClick={() => navigate(`/clientes/${p.id}`)} className="text-left text-sm font-semibold text-zinc-100 hover:text-sky-300">{p.clientName}</button>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${luz.punto}`} title={salud.motivos.map((m) => m.texto).join(' · ') || 'Al día'} aria-label={luz.label} />
+                    <button type="button" onClick={() => navigate(`/clientes/${p.id}`)} className="text-left text-sm font-semibold text-zinc-100 hover:text-sky-300">{p.clientName}</button>
+                  </span>
                   <span className="text-[11px] text-zinc-500">{p.pafClienteId || p.serviceType?.toUpperCase()}{hito ? ` · ${hitoLabel(hito)}` : ''}</span>
                 </div>
+                {salud.motivos[0] && <p className={`text-[11px] ${luz.texto}`}>{salud.motivos[0].texto}{salud.motivos.length > 1 ? ` (+${salud.motivos.length - 1})` : ''}</p>}
+                {paso && (
+                  <button type="button" onClick={() => navigate(`/clientes/${p.id}`)} className="flex w-full items-center gap-2 rounded-lg border-l-2 border-orange-400 bg-orange-400/[0.08] px-2.5 py-1.5 text-left hover:bg-orange-400/[0.12]">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-orange-300">Ahora</span>
+                    <span className="flex-1 text-xs font-semibold text-zinc-100">{paso.n} · {paso.titulo}</span>
+                    {despues && <span className="text-[11px] text-zinc-500">después: {despues.titulo}</span>}
+                  </button>
+                )}
                 <div className="flex flex-wrap gap-1.5">
                   {accesos.map((a) => (
                     <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer" className={pill} title={a.interno ? 'Interno: no se comparte con el cliente' : undefined}>
@@ -202,3 +223,9 @@ export const EscritorioView: React.FC<{ projects: Project[]; navigate: (path: st
     </div>
   );
 };
+
+const SEMAFORO = {
+  ok: { punto: 'bg-emerald-400', texto: 'text-emerald-300', label: 'Al día' },
+  atencion: { punto: 'bg-amber-400', texto: 'text-amber-300', label: 'Para mirar' },
+  riesgo: { punto: 'bg-rose-500', texto: 'text-rose-300', label: 'Para atender' },
+} as const;

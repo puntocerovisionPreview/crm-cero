@@ -193,6 +193,8 @@ export interface PafTask {
   tema?: import('./presencia').TemaId;
   /** Carta del portal: vacío = la del tema; "-" = sola; otro texto = carta con ese nombre */
   carta?: string;
+  /** Si salió de la Biblioteca: qué recurso (privado, no se publica) */
+  recursoId?: string;
 }
 
 /** Hito de Presencia que Juan confirmó, con su evidencia (privada: el estudio solo ve cuáles) */

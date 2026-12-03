@@ -24,10 +24,14 @@ import { PafMeetingsSection } from './PafMeetingsSection';
 import { PafWeekGoals } from './PafWeekGoals';
 import { PafAnnouncements } from './PafAnnouncements';
 import { PafBloques } from './PafBloques';
+import { PafCamino } from './PafCamino';
 import { PafNovedadBox } from './PafNovedadBox';
 import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
 import { conHistorial } from '../portal/historial';
+import { pasoAhora } from '../portal/camino';
+import { saveRecurso } from '../biblioteca/store';
+import { formatWhatsAppUrl } from '../utils/contact';
 import { ETAPAS, temaPorId, type TemaPlantilla } from '../portal/presencia';
 import { CARTA_SOLA, cartaDe, cartasEnUso } from '../portal/pasos';
 import { PafReportes } from './PafReportes';
@@ -63,12 +67,11 @@ type Adding = null | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 're
 
 /** Acciones rápidas: cada una abre su sección con el formulario listo */
 const QUICK: { id: Exclude<Adding, null>; label: string; hint: string; icon: React.ElementType; section: Section }[] = [
-  { id: 'anuncio', label: 'Anuncio', hint: 'Lo primero que lee', icon: Megaphone, section: 'inicio' },
   { id: 'bloque', label: 'Al portal', hint: 'Link, video, archivo o texto', icon: LayoutPanelTop, section: 'inicio' },
   { id: 'tarea', label: 'Tarea', hint: 'Algo que tiene que hacer', icon: ListChecks, section: 'tareas' },
   { id: 'reunion', label: 'Reunión', hint: 'Va a tu Calendar', icon: CalendarPlus, section: 'reuniones' },
   { id: 'acuerdo', label: 'Acuerdos', hint: 'Lo que hablamos', icon: NotebookPen, section: 'reuniones' },
-  { id: 'entrega', label: 'Entrega', hint: 'Algo que le mandás', icon: Package, section: 'entregas' },
+  { id: 'entrega', label: 'Entregarle', hint: 'Portal + WhatsApp', icon: Package, section: 'entregas' },
   { id: 'acceso', label: 'Acceso', hint: 'Drive, Asana, web…', icon: Link2, section: 'archivos' },
   { id: 'semana', label: 'Foco semanal', hint: 'Foco y objetivos', icon: Target, section: 'inicio' },
   { id: 'reporte', label: 'Reporte', hint: 'El del viernes', icon: FileText, section: 'inicio' },
@@ -142,6 +145,9 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
     <div className="space-y-4">
       <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={showPreview} onTogglePreview={() => setShowPreview((v) => !v)} />
       {showPreview && portal.published && <PortalPreview portal={portal.published} />}
+
+      {/* El camino de PAF: el próximo paso, qué les habilitás y las tareas sueltas */}
+      {showAlta && <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />}
 
       {/* Lo de todas las semanas: una línea y sale al portal */}
       <PafNovedadBox project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
@@ -238,13 +244,16 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
                 <textarea className={input} rows={2} value={portal.draft.nosotros || ''} placeholder="Ej: Estamos armando tu kit de presencia: te lo mostramos la semana que viene." onChange={(e) => portal.set({ nosotros: e.target.value })} />
               </Card>
 
-              <Card title="Anuncios" hint="Fijá arriba lo importante." action={adding !== 'anuncio' && <SmallButton onClick={() => setAdding('anuncio')}>+ Anuncio</SmallButton>}>
+              <Card title="Su portal" hint="Un aviso va arriba de todo. Abajo, links, videos, archivos, textos y lo que le habilitás de la Biblioteca. El ojo muestra u oculta; las flechas ordenan." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
+                <div className="space-y-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.03] p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-amber-200">Aviso fijado arriba</p>
+                    {adding !== 'anuncio' && <SmallButton onClick={() => setAdding('anuncio')}>+ Aviso</SmallButton>}
+                  </div>
                 {(project.pafAnuncios || []).length > 0 || adding === 'anuncio'
                   ? <PafAnnouncements project={project} meetings={meetings} onUpdateProject={onUpdateProject} showForm={adding === 'anuncio'} onDone={done} bare />
-                  : <Empty>Sin anuncios.</Empty>}
-              </Card>
-
-              <Card title="Portal libre" hint="Links, videos, archivos de Drive, textos y recursos de la Biblioteca. El ojo muestra u oculta; las flechas ordenan; el grupo los junta bajo un título." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
+                  : <p className="text-[11px] text-zinc-500">Sin aviso. Sirve para lo importante de la semana.</p>}
+                </div>
                 <PafBloques project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'bloque'} onDone={done} />
               </Card>
 
@@ -749,6 +758,9 @@ function usePafWork(project: Project, meetings: AgendaMeeting[], onUpdateProject
     /** Para el aviso de WhatsApp de cada entrega */
     contacto: (project.ownerName || project.clientName || '').split(' ')[0],
     resultados: project.pafDrive?.resultados,
+    telefono: project.clientPhone,
+    estudio: project.clientName,
+    project,
     channel: suggestedChannel(tasks),
     enable: (id: string) => update(id, (t) => ({ ...t, estado: 'habilitada', habilitadaEn: new Date().toISOString(), motivo: undefined }), (t) => `Tarea habilitada: ${t.titulo}`),
     hide: (id: string) => update(id, (t) => ({ ...t, estado: 'borrador' })),
@@ -930,21 +942,46 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
     navigator.clipboard?.writeText(texto).then(() => { setCopiado(d.id); setTimeout(() => setCopiado(null), 1500); }).catch(() => window.prompt('Copiá el mensaje:', texto));
   };
   const update = (id: string, patch: Partial<PafDelivery>) => work.saveDeliveries(work.deliveries.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  // Entregar en un gesto: queda como entregada, la ve en su portal, te deja el WhatsApp y (si querés) se guarda en la Biblioteca
+  const [laVe, setLaVe] = useState(true);
+  const [aBiblioteca, setABiblioteca] = useState(false);
+  const [recien, setRecien] = useState<PafDelivery | null>(null);
   const add = () => {
     if (!f.titulo.trim()) return;
     const enlace = f.enlace.trim() ? safeHttpsUrl(f.enlace) : null;
     if (f.enlace.trim() && !enlace) { setError('El enlace tiene que empezar con https://'); return; }
     setError('');
-    work.saveDeliveries([...work.deliveries, {
-      id: newItemId(), titulo: f.titulo.trim(), publicada: false, estado: 'entregada',
+    const nueva: PafDelivery = {
+      id: newItemId(), titulo: f.titulo.trim(), publicada: laVe, estado: 'entregada',
       ...(enlace ? { enlace } : {}), fecha: f.fecha || getTodayString(), ...(f.version.trim() ? { version: f.version.trim() } : {}),
       ...(f.decision.trim() ? { decision: f.decision.trim() } : {}), ...(f.hasta ? { hasta: f.hasta } : {}), ...(f.canal.trim() ? { canal: f.canal.trim() } : {}),
-    }]);
+    };
+    work.saveDeliveries([...work.deliveries, nueva]);
+    if (aBiblioteca && enlace) {
+      const paso = pasoAhora(work.project);
+      saveRecurso({
+        id: newItemId(), titulo: nueva.titulo, url: enlace, area: 'Método', etapa: paso?.etapa || 'P', ...(paso?.hito ? { hito: paso.hito } : {}),
+        estado: 'borrador', origen: work.estudio, creadoEn: new Date().toISOString(),
+      }).catch((e: Error) => setError(`Se entregó, pero no se pudo guardar en la Biblioteca: ${e.message}`));
+    }
+    setRecien(nueva);
     setF(vacio);
     onDone?.();
   };
+  const textoRecien = recien ? avisoEntrega({ nombre: work.contacto || '[nombre]', entrega: recien, resultados: work.resultados }) : '';
   return (
     <div className="space-y-2">
+      {recien && (
+        <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/[0.05] p-2.5 space-y-1.5" role="status">
+          <p className="text-[11px] font-bold text-emerald-200">✓ {recien.titulo}: entregada{recien.publicada ? ' y en su portal' : ' (oculta en su portal)'}</p>
+          <p className="whitespace-pre-line rounded-md bg-zinc-950/60 p-2 text-[11px] text-zinc-200">{textoRecien}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {work.telefono && <a href={formatWhatsAppUrl(work.telefono, textoRecien)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"><MessageCircle className="h-3 w-3" />Abrir WhatsApp con el mensaje</a>}
+            <button type="button" onClick={() => copiarWhatsapp(recien)} className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200">{copiado === recien.id ? 'Copiado ✓' : 'Copiar'}</button>
+            <button type="button" onClick={() => setRecien(null)} className="text-[11px] text-zinc-500 hover:text-zinc-300">Cerrar</button>
+          </div>
+        </div>
+      )}
       {work.deliveries.length > 0 && (
         <ul className="space-y-1.5">
           {work.deliveries.map((d) => (
@@ -997,8 +1034,12 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
           <input className={`${input} w-36`} type="date" aria-label="Fecha de la entrega" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} />
         </div>
         <input className={input} value={f.decision} placeholder="(Opcional) Qué conviene que mire (ej. si este foco representa al estudio)" onChange={(e) => setF({ ...f, decision: e.target.value })} />
-        <p className="text-[10px] text-zinc-500">Se carga como Entregado (con la fecha de hoy si no ponés otra). El estudio no aprueba por mail: si quiere cambios, te avisa y subís una versión nueva.</p>
-        <button type="button" onClick={add} className="btn-solid-primary px-3 py-1.5 text-xs">Agregar entrega</button>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-300">
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={laVe} onChange={(e) => setLaVe(e.target.checked)} />Que la vea ya en su portal</label>
+          <label className="flex items-center gap-1.5" title="Como borrador, con «nació con» este cliente. Necesita el enlace."><input type="checkbox" checked={aBiblioteca} disabled={!f.enlace.trim()} onChange={(e) => setABiblioteca(e.target.checked)} />Guardar también en la Biblioteca</label>
+        </div>
+        <p className="text-[10px] text-zinc-500">Queda como Entregada (con la fecha de hoy si no ponés otra) y te deja el WhatsApp escrito. Antes, fijate que en el archivo no haya nada interno.</p>
+        <button type="button" onClick={add} className="btn-solid-primary px-3 py-1.5 text-xs">Entregar</button>
       </div>}
       {(error || work.error) && <p role="alert" className="text-[11px] text-rose-300">{error || work.error}</p>}
     </div>

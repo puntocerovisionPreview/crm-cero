@@ -3717,11 +3717,11 @@ export default function App() {
     }
 
     if (path === '/escritorio') {
-      return <EscritorioView projects={projects} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
+      return <EscritorioView projects={projects} meetings={meetings} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
     }
 
     if (path === '/biblioteca') {
-      return <BibliotecaView projects={projects} showToast={(msg) => showToast(msg)} />;
+      return <BibliotecaView projects={projects} meetings={meetings} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
     }
 
     if (path === '/objetivos' || path === '/mandala') {

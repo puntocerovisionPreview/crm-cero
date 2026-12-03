@@ -397,6 +397,7 @@ export interface Project {
   pafArranque?: import('./portal/arranque').PafArranque;
   pafDrive?: import('./portal/model').PafDriveLinks; // Carpetas pegadas a mano (si el script todavía no las devolvió)
   pafAnuncios?: import('./portal/model').PafAnnouncement[]; // Anuncios para el estudio (ve los publicados)
+  pafCamino?: import('./portal/camino').PafCamino; // El camino de PAF: lo que Juan marcó a mano (hecho, ahora, no va) y tareas sueltas entre pasos
   pafBloques?: import('./portal/bloques').PafBloque[]; // Portal libre: links, videos, archivos y textos (ve los visibles)
   /** Link al proyecto del estudio en Asana (Mi escritorio) */
   asanaUrl?: string;
