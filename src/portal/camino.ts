@@ -39,7 +39,7 @@ export interface PasoCamino {
 export const PASOS_CAMINO: PasoCamino[] = [
   { id: 'alta', n: 1, etapa: 'P', titulo: 'Alta y bienvenida', hito: 1, tema: 'arranque', vos: ['Lo creás en el CRM', 'Le mandás el link de alta'], ellos: ['Completan el alta', 'Suben proyectos y logo'], listo: 'Carpetas creadas y proyectos subidos' },
   { id: 'onboarding', n: 2, etapa: 'P', titulo: 'Onboarding', hito: 1, tema: 'arranque', vos: ['Reunión de arranque', 'Mandás el "Hoy acordamos"'], ellos: ['Vienen y cuentan', 'Pasan accesos'], listo: '"Hoy acordamos" enviado' },
-  { id: 'cliente_ideal', n: 3, etapa: 'P', titulo: 'Cliente ideal', hito: 2, tema: 'cliente_ideal', vos: ['Explicás el Excel y lo habilitás', 'Mientras, mirás la competencia'], ellos: ['Excel corto (≈30 min)', '3 a 5 competidores'], listo: 'Tocaron "Terminé"' },
+  { id: 'cliente_ideal', n: 3, etapa: 'P', titulo: 'Cliente ideal', hito: 2, tema: 'cliente_ideal', vos: ['Explicás el Excel y lo habilitás', 'Mientras, mirás la competencia'], ellos: ['Excel de cliente ideal', '3 a 5 competidores'], listo: 'Tocaron "Terminé"' },
   { id: 'kit', n: 4, etapa: 'P', titulo: 'Kit y devolución', hito: 2, tema: 'cliente_ideal', vos: ['/paf-kit', 'Reunión de devolución', 'Kit v02 a Resultados'], ellos: ['Deciden nicho y oferta'], listo: 'Kit aprobado' },
   { id: 'diagnostico', n: 5, etapa: 'P', titulo: 'Diagnóstico', hito: 2, tema: 'diagnostico', vos: ['/paf-diagnostico', 'Informe con el "antes"'], ellos: ['Pasan sus números'], listo: 'Informe entregado' },
   { id: 'mensaje', n: 6, etapa: 'P', titulo: 'Mensaje', hito: 3, tema: 'mensaje', vos: ['Hoja de mensaje'], ellos: ['La validan'], listo: 'Mensaje aprobado' },

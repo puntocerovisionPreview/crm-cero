@@ -182,7 +182,7 @@ export const RECURSOS_INICIALES: Recurso[] = [
   },
   {
     id: 'inicial-excel-cliente-ideal', titulo: 'Excel de cliente ideal, nicho y oferta (versión completa)', url: drive('11F2dtlB5rUGr_anm7XJakKpzsGIr3gBf'),
-    descripcion: 'Modelo de la carpeta del cliente. Ojo: el estándar ahora es el Excel corto (está en la compu, falta subirlo a Drive y cargarlo acá).',
+    descripcion: 'Modelo de la carpeta del cliente. Es el Excel estándar de cliente ideal para todos los estudios (el corto fue solo una adaptación para Adrede).',
     area: 'Método', etapa: 'P', hito: 2, estado: 'probado', origen: 'Adrede', creadoEn: '2026-12-03T00:00:03.000Z',
   },
   {

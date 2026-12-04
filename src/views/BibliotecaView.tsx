@@ -221,7 +221,7 @@ export const BibliotecaView: React.FC<{ projects: Project[]; meetings?: AgendaMe
       {items === null && !error && <p className="text-sm text-[var(--text-tertiary)]">Cargando…</p>}
       {items !== null && items.length === 0 && (
         <div className="rounded-[22px] border border-dashed border-[var(--border-strong)] p-6 text-sm text-[var(--text-secondary)]">
-          Todavía no hay recursos. Empezá por los que más repetís: <b className="text-[var(--text-primary)]">“Cómo darnos acceso a Meta Business”</b>, <b className="text-[var(--text-primary)]">“Cómo darnos acceso a Instagram”</b> o el Excel corto de cliente ideal.
+          Todavía no hay recursos. Empezá por los que más repetís: <b className="text-[var(--text-primary)]">“Cómo darnos acceso a Meta Business”</b>, <b className="text-[var(--text-primary)]">“Cómo darnos acceso a Instagram”</b> o el Excel de cliente ideal.
         </div>
       )}
 
