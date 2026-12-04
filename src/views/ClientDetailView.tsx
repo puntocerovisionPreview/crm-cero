@@ -643,6 +643,7 @@ export const ClientDetailView: React.FC<Props> = ({
   }
 
   const currentSection: FichaSection = fichaSection === 'portal' && !(isPaf || isWebClient) ? 'cliente' : fichaSection;
+  const anchoPortal = (isPaf || isWebClient) && currentSection === 'portal';
   const shownTab: ClientTab = currentSection === 'cobros' ? 'cobros' : activeTab === 'cobros' ? 'resumen' : activeTab;
 
   // De un vistazo: cuatro números que además te llevan a su parte de la ficha
@@ -774,15 +775,22 @@ export const ClientDetailView: React.FC<Props> = ({
       </div>
 
       {/* En pantalla grande: quién es y cómo viene a la izquierda (fijo), el trabajo a la derecha. En el celular, uno debajo del otro. */}
-      <div className="max-w-3xl lg:max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-6 lg:items-start">
+      {/* En "Portal" (PAF y web) el panel usa todo el ancho, como el diseño de dic 2026: arriba quién es, abajo el trabajo */}
+      <div className={anchoPortal ? 'max-w-[1400px] w-full mx-auto p-4 sm:p-6 space-y-5' : 'max-w-3xl lg:max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-6 lg:items-start'}>
 
         {/* Quién es, cómo contactarlo y cómo viene */}
-        <aside className={`w-full space-y-4 lg:sticky lg:overflow-y-auto lg:pr-1 ${isPaf || isWebClient ? 'lg:top-4 lg:max-h-[calc(100vh-6rem)]' : 'lg:top-[4.5rem] lg:max-h-[calc(100vh-9rem)]'}`}>
-          <header className="space-y-4 pt-2 lg:pt-0">
-            <div className="flex items-start gap-3">
+        <aside className={anchoPortal ? 'w-full' : `w-full space-y-4 lg:sticky lg:overflow-y-auto lg:pr-1 ${isPaf || isWebClient ? 'lg:top-4 lg:max-h-[calc(100vh-6rem)]' : 'lg:top-[4.5rem] lg:max-h-[calc(100vh-9rem)]'}`}>
+          <header className={anchoPortal ? 'flex flex-wrap items-center gap-x-6 gap-y-3' : 'space-y-4 pt-2 lg:pt-0'}>
+            <div className={`flex items-start gap-3 ${anchoPortal ? 'min-w-[16rem] flex-1' : ''}`}>
               <span className="flex w-12 h-12 shrink-0 items-center justify-center rounded-full text-base font-semibold" style={{ background: colorDe(project), color: '#fff' }} aria-hidden>{iniciales(project.clientName)}</span>
               <div className="min-w-0 flex-1">
-                <h1 className="text-2xl font-semibold tracking-tight leading-tight text-zinc-100 break-words">{project.clientName}</h1>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className={`${anchoPortal ? 'font-display text-[30px]' : 'text-2xl'} font-semibold tracking-tight leading-tight text-zinc-100 break-words`}>{project.clientName}</h1>
+                  {anchoPortal && !project.archived && !project.isLead && (() => {
+                    const n = salud.motivos.some((m) => m.nivel === 'riesgo') ? { c: '#F43F5E', t: 'Para atender' } : salud.motivos.some((m) => m.texto !== 'Sin próxima acción definida') ? { c: '#D9A02F', t: 'Para mirar' } : { c: '#2FB878', t: 'Al día' };
+                    return <span className="cd-chip gap-1.5" style={{ background: `${n.c}24`, color: n.c }} title={salud.motivos.map((m) => m.texto).join(' · ') || 'Al día'}><span className="h-2 w-2 rounded-full" style={{ background: n.c }} />{n.t}</span>;
+                  })()}
+                </div>
                 <p className="mt-1 text-sm text-zinc-400">
                   {[project.ownerName, isPaf ? 'Programa PAF' : isWebClient ? 'Web' : null, project.isLead ? 'Posible cliente' : null, (project.startDate || project.createdAt) ? `desde el ${(project.startDate || project.createdAt)!.slice(0, 10).split('-').reverse().slice(0, 2).join('/')}` : null].filter(Boolean).join(' · ')}
                 </p>
@@ -811,7 +819,7 @@ export const ClientDetailView: React.FC<Props> = ({
               {(isPaf || isWebClient) && <button type="button" onClick={() => setFichaSection('portal')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-sm text-zinc-200 hover:bg-zinc-800"><Globe className="w-4 h-4" />Su portal</button>}
             </div>
 
-            {!project.archived && !project.isLead && (
+            {!project.archived && !project.isLead && !anchoPortal && (
               <section aria-label="Cómo viene" className="space-y-1">
                 <p className="text-xs text-zinc-500">Cómo viene</p>
                 <p className="text-lg font-normal leading-snug tracking-tight text-zinc-100">{fraseComoViene}</p>
@@ -830,6 +838,7 @@ export const ClientDetailView: React.FC<Props> = ({
             </div>
           )}
 
+          {!anchoPortal && <>
           {/* Una sola próxima acción: lo primero que ves */}
           {!project.archived && <ProximaAccionCard project={project} onUpdateProject={onUpdateProject} />}
           {/* En el celular esto se abre a pedido, así el scroll es corto */}
@@ -858,6 +867,7 @@ export const ClientDetailView: React.FC<Props> = ({
               </ul>
             </section>
           )}
+          </>}
         </aside>
 
         {/* El trabajo: de un vistazo arriba, y las tres partes de la ficha */}
@@ -907,8 +917,7 @@ export const ClientDetailView: React.FC<Props> = ({
 
           {currentSection === 'cobros' && <ClientAdminStrip project={project} billing={billing} meetings={meetings} privacyMode={privacyMode} onRegisterPayment={() => { hapticFeedback.medium(); setEditingPayment(null); setShowRegisterPaymentModal(true); }} onWhatsappCobro={() => handleSendSmartWhatsApp()} />}
 
-          {currentSection === 'portal' && <div className="rounded-2xl border border-zinc-800 bg-zinc-900/90 p-4 space-y-3">
-            <h2 className="text-sm font-bold text-zinc-100">Lo que ve el cliente</h2>
+          {currentSection === 'portal' && <div>
             <PafAdminPanel
               key={project.id}
               project={project}
