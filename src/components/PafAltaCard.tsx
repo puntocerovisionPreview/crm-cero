@@ -6,7 +6,7 @@ import { crearPedidoAltaSeguro, subscribePedidoDeProyecto, suggestNextClienteId 
 import { AltaInvalida, motivoError } from '../portal/altaSegura';
 import { hapticFeedback } from '../utils/haptics';
 
-const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600';
+const input = 'w-full rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]';
 const ESTADO_LABEL: Record<PafPedidoAlta['estado'], string> = {
   pendiente: 'Link listo. La Sheet lo registra en los próximos minutos.',
   registrado: 'Registrado en la Sheet.',
@@ -114,78 +114,78 @@ export const PafAltaCard: React.FC<{ project: Project; onUpdateProject: (id: str
   const scriptLinks = alta && (alta.carpetaCompartida || alta.carpetaInterna || alta.ficha);
 
   return (
-    <div className="space-y-2.5 pt-3 border-t border-zinc-800">
+    <div className="space-y-2.5 pt-3 border-t border-[var(--border-subtle)]">
       <div className="flex items-center gap-2">
-        <UserPlus className="w-3.5 h-3.5 text-amber-400" />
-        <h3 className="text-xs font-bold text-zinc-100 flex-1">Alta del estudio</h3>
-        {pedido?.clienteId && <span className="text-[10px] font-mono text-zinc-400">{pedido.clienteId}{pedido.prueba ? ' · prueba' : ''}</span>}
+        <UserPlus className="w-3.5 h-3.5 text-[var(--semantic-amber)]" />
+        <h3 className="text-xs font-bold text-[var(--text-primary)] flex-1">Alta del estudio</h3>
+        {pedido?.clienteId && <span className="text-[10px] font-mono text-[var(--text-secondary)]">{pedido.clienteId}{pedido.prueba ? ' · prueba' : ''}</span>}
       </div>
 
       {pedido && !formOpen && (
         <div className="space-y-2">
           {pedido.enlaceFormulario && (
             <div className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-2 space-y-1.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">Link del formulario de Tally</p>
-              <p className="text-[11px] font-mono text-zinc-200 break-all">{pedido.enlaceFormulario}</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--semantic-amber)]">Link del formulario de Tally</p>
+              <p className="text-[11px] font-mono text-[var(--text-primary)] break-all">{pedido.enlaceFormulario}</p>
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => copy(pedido.enlaceFormulario!)} className="inline-flex items-center gap-1 rounded-lg bg-amber-400 text-zinc-950 px-2.5 py-1 text-[11px] font-bold"><Copy className="w-3 h-3" />Copiar link</button>
-                {phone && <a href={`https://wa.me/${phone}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 text-emerald-300 px-2.5 py-1 text-[11px] font-bold"><MessageCircle className="w-3 h-3" />Abrir WhatsApp</a>}
-                <a href={pedido.enlaceFormulario} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 text-zinc-300 px-2.5 py-1 text-[11px] font-bold"><ExternalLink className="w-3 h-3" />Ver formulario</a>
+                <button type="button" onClick={() => copy(pedido.enlaceFormulario!)} className="inline-flex items-center gap-1 rounded-lg bg-amber-400 text-zinc-900 px-2.5 py-1 text-[11px] font-bold"><Copy className="w-3 h-3" />Copiar link</button>
+                {phone && <a href={`https://wa.me/${phone}?text=${encodeURIComponent(waText)}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/20 text-[var(--semantic-green)] px-2.5 py-1 text-[11px] font-bold"><MessageCircle className="w-3 h-3" />Abrir WhatsApp</a>}
+                <a href={pedido.enlaceFormulario} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2.5 py-1 text-[11px] font-bold"><ExternalLink className="w-3 h-3" />Ver formulario</a>
               </div>
             </div>
           )}
-          <p className={`text-[11px] ${pedido.estado === 'error' ? 'text-rose-300' : 'text-zinc-400'}`}>{ESTADO_LABEL[pedido.estado] || ''}{alta?.estado ? ` · ${alta.estado}` : ''}</p>
-          {(pedido.error || alta?.error) && <p role="alert" className="text-[11px] text-rose-300">{pedido.error || alta?.error}</p>}
-          {alta?.fechaRespuesta && <p className="text-[11px] text-emerald-300">Respondió el formulario el {alta.fechaRespuesta.slice(0, 10)}</p>}
-          {pedido.estado === 'error' && <button type="button" onClick={() => setShowForm(true)} className="text-[11px] font-bold text-amber-300">Corregir y crear de nuevo</button>}
+          <p className={`text-[11px] ${pedido.estado === 'error' ? 'text-[var(--semantic-red)]' : 'text-[var(--text-secondary)]'}`}>{ESTADO_LABEL[pedido.estado] || ''}{alta?.estado ? ` · ${alta.estado}` : ''}</p>
+          {(pedido.error || alta?.error) && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{pedido.error || alta?.error}</p>}
+          {alta?.fechaRespuesta && <p className="text-[11px] text-[var(--semantic-green)]">Respondió el formulario el {alta.fechaRespuesta.slice(0, 10)}</p>}
+          {pedido.estado === 'error' && <button type="button" onClick={() => setShowForm(true)} className="text-[11px] font-bold text-[var(--semantic-amber)]">Corregir y crear de nuevo</button>}
         </div>
       )}
 
       {formOpen && (
         <div className="space-y-1.5">
-          <p className="text-[11px] text-zinc-400">Te da el link de Tally para mandarle al estudio. Cuando responda, se crean sus carpetas de Drive.</p>
-          <label className="flex items-center gap-2 text-[11px] text-zinc-400"><input type="checkbox" checked={form.prueba} onChange={(e) => setForm({ ...form, prueba: e.target.checked })} /> Es una prueba</label>
-          <label className="block text-[11px] text-zinc-400">ID del cliente (no se reutiliza nunca). Si ya lo registraste en la planilla con el menú PAF, escribí ese mismo ID: se conecta con sus carpetas.<input className={`${input} font-mono`} value={form.clienteId} placeholder={form.prueba ? 'PAF-PRUEBA-002' : 'PAF-002'} onChange={(e) => setForm({ ...form, clienteId: e.target.value.toUpperCase() })} /></label>
-          <label className="block text-[11px] text-zinc-400">Estudio<input className={input} value={form.estudio} onChange={(e) => setForm({ ...form, estudio: e.target.value })} /></label>
-          <label className="block text-[11px] text-zinc-400">Correo (con el que se comparte la carpeta)<input className={input} type="email" value={form.email} placeholder="estudio@gmail.com" onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-          <label className="block text-[11px] text-zinc-400">Contacto (opcional)<input className={input} value={form.contacto} placeholder="Nombre y apellido" onChange={(e) => setForm({ ...form, contacto: e.target.value })} /></label>
-          <label className="block text-[11px] text-zinc-400">Zona horaria<input className={input} value={form.zonaHoraria} onChange={(e) => setForm({ ...form, zonaHoraria: e.target.value })} /></label>
+          <p className="text-[11px] text-[var(--text-secondary)]">Te da el link de Tally para mandarle al estudio. Cuando responda, se crean sus carpetas de Drive.</p>
+          <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={form.prueba} onChange={(e) => setForm({ ...form, prueba: e.target.checked })} /> Es una prueba</label>
+          <label className="block text-[11px] text-[var(--text-secondary)]">ID del cliente (no se reutiliza nunca). Si ya lo registraste en la planilla con el menú PAF, escribí ese mismo ID: se conecta con sus carpetas.<input className={`${input} font-mono`} value={form.clienteId} placeholder={form.prueba ? 'PAF-PRUEBA-002' : 'PAF-002'} onChange={(e) => setForm({ ...form, clienteId: e.target.value.toUpperCase() })} /></label>
+          <label className="block text-[11px] text-[var(--text-secondary)]">Estudio<input className={input} value={form.estudio} onChange={(e) => setForm({ ...form, estudio: e.target.value })} /></label>
+          <label className="block text-[11px] text-[var(--text-secondary)]">Correo (con el que se comparte la carpeta)<input className={input} type="email" value={form.email} placeholder="estudio@gmail.com" onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          <label className="block text-[11px] text-[var(--text-secondary)]">Contacto (opcional)<input className={input} value={form.contacto} placeholder="Nombre y apellido" onChange={(e) => setForm({ ...form, contacto: e.target.value })} /></label>
+          <label className="block text-[11px] text-[var(--text-secondary)]">Zona horaria<input className={input} value={form.zonaHoraria} onChange={(e) => setForm({ ...form, zonaHoraria: e.target.value })} /></label>
           <div className="flex gap-2">
-            <button type="button" onClick={create} disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 text-zinc-950 px-3 py-1.5 text-xs font-bold disabled:opacity-60">
+            <button type="button" onClick={create} disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 text-zinc-900 px-3 py-1.5 text-xs font-bold disabled:opacity-60">
               {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Crear link de Tally
             </button>
-            {showForm && <button type="button" onClick={() => setShowForm(false)} className="text-xs text-zinc-400">Cancelar</button>}
+            {showForm && <button type="button" onClick={() => setShowForm(false)} className="text-xs text-[var(--text-secondary)]">Cancelar</button>}
           </div>
         </div>
       )}
 
       {pedido && !formOpen && (
         <div className="space-y-1.5 pt-1">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-200"><FolderOpen className="w-3.5 h-3.5 text-sky-400" />Carpetas de Drive</p>
+          <p className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--text-primary)]"><FolderOpen className="w-3.5 h-3.5 text-[var(--semantic-indigo)]" />Carpetas de Drive</p>
           {scriptLinks ? (
             <div className="grid gap-1.5">
               {DRIVE_FIELDS.map(({ key, label, hint }) => alta?.[key] && (
-                <a key={key} href={alta[key]} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-200">
-                  <span>{label} <span className="font-normal text-zinc-500">({hint})</span></span><ExternalLink className="w-3 h-3 text-zinc-500" />
+                <a key={key} href={alta[key]} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--text-primary)]">
+                  <span>{label} <span className="font-normal text-[var(--text-tertiary)]">({hint})</span></span><ExternalLink className="w-3 h-3 text-[var(--text-tertiary)]" />
                 </a>
               ))}
             </div>
           ) : (
             <>
-              <p className="text-[11px] text-zinc-500">Aparecen solas cuando el estudio responde el formulario. Si ya las tenés, pegalas acá.</p>
+              <p className="text-[11px] text-[var(--text-tertiary)]">Aparecen solas cuando el estudio responde el formulario. Si ya las tenés, pegalas acá.</p>
               {DRIVE_FIELDS.map(({ key, label, hint }) => (
-                <label key={key} className="block text-[11px] text-zinc-400">{label} <span className="text-zinc-600">({hint})</span>
+                <label key={key} className="block text-[11px] text-[var(--text-secondary)]">{label} <span className="text-[var(--text-tertiary)]">({hint})</span>
                   <input className={input} value={drive[key] || ''} placeholder="https://drive.google.com/…" onChange={(e) => setDrive({ ...drive, [key]: e.target.value })} />
                 </label>
               ))}
-              <button type="button" onClick={saveDrive} className="rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1 text-[11px] font-bold">Guardar carpetas</button>
+              <button type="button" onClick={saveDrive} className="rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-2.5 py-1 text-[11px] font-bold">Guardar carpetas</button>
             </>
           )}
         </div>
       )}
 
-      {errors.length > 0 && <ul role="alert" className="text-[11px] text-rose-300">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      {notice && <p role="status" className="text-[11px] text-emerald-300">{notice}</p>}
+      {errors.length > 0 && <ul role="alert" className="text-[11px] text-[var(--semantic-red)]">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+      {notice && <p role="status" className="text-[11px] text-[var(--semantic-green)]">{notice}</p>}
     </div>
   );
 };

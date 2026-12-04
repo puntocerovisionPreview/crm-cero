@@ -7,7 +7,7 @@ import { portalGoals } from '../portal/model';
 import { publishPortalExtras } from '../portal/store';
 import { startOfWeekMonday, todayLocal } from '../utils/dates';
 
-const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600';
+const input = 'w-full rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]';
 const WHO: Record<'cero' | 'estudio', string> = { cero: '.CERO', estudio: 'Estudio' };
 
 /**
@@ -60,25 +60,25 @@ export const PafWeekGoals: React.FC<{ project: Project; publishedId?: string }> 
           {goals.map((g) => (
             <li key={g.id} className="flex items-center gap-2 text-xs">
               <input type="checkbox" aria-label={`Cumplido: ${g.text}`} checked={g.done} onChange={(e) => save(goals.map((x) => (x.id === g.id ? { ...x, done: e.target.checked } : x)))} />
-              <span className={`flex-1 min-w-0 ${g.done ? 'line-through text-zinc-500' : 'text-zinc-100'}`}>{g.text}</span>
-              <button type="button" title="Cambiar quién lo hace" onClick={() => save(goals.map((x) => (x.id === g.id ? { ...x, quien: x.quien === 'cero' ? 'estudio' : 'cero' } : x)))} className="shrink-0 rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">{WHO[g.quien === 'cero' ? 'cero' : 'estudio']}</button>
-              <button type="button" aria-label={`Quitar ${g.text}`} onClick={() => save(goals.filter((x) => x.id !== g.id))} className="text-zinc-500 hover:text-rose-300"><X className="w-3.5 h-3.5" /></button>
+              <span className={`flex-1 min-w-0 ${g.done ? 'line-through text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>{g.text}</span>
+              <button type="button" title="Cambiar quién lo hace" onClick={() => save(goals.map((x) => (x.id === g.id ? { ...x, quien: x.quien === 'cero' ? 'estudio' : 'cero' } : x)))} className="shrink-0 rounded-full border border-[var(--border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">{WHO[g.quien === 'cero' ? 'cero' : 'estudio']}</button>
+              <button type="button" aria-label={`Quitar ${g.text}`} onClick={() => save(goals.filter((x) => x.id !== g.id))} className="text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><X className="w-3.5 h-3.5" /></button>
             </li>
           ))}
         </ul>
       )}
       <div className="flex gap-1.5">
         <input className={input} value={text} placeholder="Objetivo de esta semana (2 o 3 alcanzan)" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <select aria-label="Quién lo hace" value={quien} onChange={(e) => setQuien(e.target.value as 'cero' | 'estudio')} className="rounded-lg bg-zinc-950 border border-zinc-800 px-1.5 text-xs text-zinc-100">
+        <select aria-label="Quién lo hace" value={quien} onChange={(e) => setQuien(e.target.value as 'cero' | 'estudio')} className="rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-1.5 text-xs text-[var(--text-primary)]">
           <option value="estudio">Estudio</option>
           <option value="cero">.CERO</option>
         </select>
-        <button type="button" aria-label="Agregar objetivo" onClick={add} className="rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2 text-zinc-200"><Plus className="w-3.5 h-3.5" /></button>
+        <button type="button" aria-label="Agregar objetivo" onClick={add} className="rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] px-2 text-[var(--text-primary)]"><Plus className="w-3.5 h-3.5" /></button>
       </div>
       {panel && goals.length > 0 && (
-        <button type="button" onClick={newWeek} className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-200"><RotateCcw className="w-3 h-3" />Semana nueva</button>
+        <button type="button" onClick={newWeek} className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"><RotateCcw className="w-3 h-3" />Semana nueva</button>
       )}
-      {error && <p role="alert" className="text-[11px] text-rose-300">{error}</p>}
+      {error && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{error}</p>}
     </div>
   );
 };

@@ -42,12 +42,12 @@ import { NumerosEditor, PortalLinksEditor, PortalSectionsToggles } from './PafPo
 // El portal tal cual lo ve el cliente (se carga solo al abrir la vista previa)
 const PortalPreviewScreen = lazy(() => import('../views/PafPortalView').then((m) => ({ default: m.PortalPreviewScreen })));
 
-const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600';
+const input = 'w-full rounded-xl bg-[var(--bg-app)] border border-[var(--border-subtle)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--border-strong)] focus:outline-none';
 const STATE_STYLE: Record<PafTaskState, string> = {
-  borrador: 'bg-zinc-800 text-zinc-400',
-  habilitada: 'bg-sky-500/15 text-sky-300',
-  enviada: 'bg-amber-400/15 text-amber-300',
-  aprobada: 'bg-emerald-500/15 text-emerald-300',
+  borrador: 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]',
+  habilitada: 'bg-sky-500/15 text-[var(--semantic-indigo)]',
+  enviada: 'bg-amber-400/15 text-[var(--semantic-amber)]',
+  aprobada: 'bg-emerald-500/15 text-[var(--semantic-green)]',
 };
 
 type Props = {
@@ -89,7 +89,7 @@ const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hi
   inicio: { label: 'Inicio', icon: Home, hint: 'Avance, foco de la semana y anuncios: lo primero que ve.' },
   tareas: { label: 'Tareas', icon: ListChecks, hint: 'Lo que necesitás de tu cliente. Las ocultas no las ve hasta que las habilitás.' },
   reuniones: { label: 'Reuniones', icon: CalendarDays, hint: 'Agendar, mover y anotar acuerdos. Todo pasa a tu Google Calendar.' },
-  entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Nacen ocultas: las mostrás cuando quieras.' },
+  entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Si la dejás visible, la ve en su portal apenas la guardás.' },
   archivos: { label: 'Archivos', icon: FolderOpen, hint: 'Accesos directos con ícono: Drive, calendario de contenido, su web…' },
   ajustes: { label: 'Ajustes', icon: Settings2, hint: 'Qué ve tu cliente, marca, quién entra, tu WhatsApp y el alta.' },
 };
@@ -116,7 +116,15 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
     if (pafTareas) onUpdateProject(project.id, { pafTareas });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
+  // Lo que ve el estudio: en pantalla ancha, el celular al costado (prendido salvo que lo apagues); en la angosta, arriba a pedido
+  const ancho = useAncho();
   const [showPreview, setShowPreview] = useState(false);
+  const [celuAlLado, setCeluAlLado] = useState(() => { try { return localStorage.getItem('paf_panel_celu') !== '0'; } catch { return true; } });
+  const verPreview = ancho ? celuAlLado : showPreview;
+  const togglePreview = () => {
+    if (!ancho) { setShowPreview((v) => !v); return; }
+    setCeluAlLado((v) => { try { localStorage.setItem('paf_panel_celu', v ? '0' : '1'); } catch { /* sin almacenamiento */ } return !v; });
+  };
   // Reunión que propone un tema del plan (título, objetivo y duración ya cargados)
   const [sugerida, setSugerida] = useState<TemaPlantilla | null>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -135,7 +143,12 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
     setAdding(q.id);
     if (!q.section) return;
     setSection(q.section);
-    requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    // Directo al formulario (si no tiene tarjeta propia, al principio de la sección)
+    const destino: Partial<Record<Exclude<Adding, null>, string>> = { bloque: 'paf-portal', anuncio: 'paf-portal', semana: 'paf-semana', reporte: 'paf-reporte', tarea: 'paf-tareas', entrega: 'paf-entregas', acceso: 'paf-accesos' };
+    setTimeout(() => {
+      const el = (destino[q.id] && document.getElementById(destino[q.id]!)) || sectionRef.current;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
   const ir = (s: Section) => { setSection(s); setAdding(null); requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
 
@@ -151,8 +164,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
 
   return (
     <div className="space-y-4">
-      <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={showPreview} onTogglePreview={() => setShowPreview((v) => !v)} />
-      {showPreview && portal.published && <div className="2xl:hidden"><PortalPreview portal={portal.published} /></div>}
+      <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={verPreview} onTogglePreview={togglePreview} />
+      {!ancho && showPreview && portal.published && <PortalPreview portal={portal.published} />}
 
       {/* El camino de PAF: el próximo paso, qué les habilitás y las tareas sueltas */}
       {showAlta && <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />}
@@ -192,26 +205,26 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       {/* Quién mueve: le toca al estudio, nos toca, listo */}
       <PafCarriles project={project} onIr={ir} />
 
-      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className={`grid items-start gap-4 ${ancho && celuAlLado ? 'grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
       {/* Secciones del portal */}
       <div ref={sectionRef} className="cd-card scroll-mt-24 overflow-hidden">
-        <nav className="grid grid-cols-3 sm:flex sm:overflow-x-auto no-scrollbar border-b border-zinc-800 bg-zinc-950/50" aria-label="Secciones">
+        <nav className="grid grid-cols-3 sm:flex sm:overflow-x-auto no-scrollbar border-b border-[var(--border-subtle)] bg-[var(--bg-app)]/50" aria-label="Secciones">
           {(Object.keys(SECTION_INFO) as Section[]).filter((s) => s !== 'plan' || showAlta).map((s) => {
             const SIcon = SECTION_INFO[s].icon;
             const on = section === s;
             return (
               <button key={s} type="button" onClick={() => { setSection(s); setAdding(null); }} aria-current={on ? 'page' : undefined}
-                className={`relative flex shrink-0 items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 text-xs font-semibold transition ${on ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}>
+                className={`relative flex shrink-0 items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 text-xs font-semibold transition ${on ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}>
                 <SIcon className="w-3.5 h-3.5" />{SECTION_INFO[s].label}
-                {counts[s] ? <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${s === 'inicio' ? 'bg-amber-400/20 text-amber-300' : 'bg-zinc-800 text-zinc-400'}`}>{counts[s]}</span> : null}
-                {on && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-zinc-100" aria-hidden />}
+                {counts[s] ? <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${s === 'inicio' ? 'bg-amber-400/20 text-[var(--semantic-amber)]' : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'}`}>{counts[s]}</span> : null}
+                {on && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--solid-contrast-bg)]" aria-hidden />}
               </button>
             );
           })}
         </nav>
 
         <div className="p-3 sm:p-4 space-y-5">
-          <p className="flex items-center gap-2 text-[11px] text-zinc-500"><Icon className="w-3.5 h-3.5 shrink-0" />{info.hint}</p>
+          <p className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]"><Icon className="w-3.5 h-3.5 shrink-0" />{info.hint}</p>
 
           {section === 'plan' && (
             <PafPlanSection project={project} meetings={meetings} onUpdateProject={onUpdateProject} onAddTask={onAddTask}
@@ -239,62 +252,62 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           {section === 'inicio' && (
             <>
               {showAlta && <AltaStatus pedido={portal.pedido} carpeta={project.pafDrive?.carpetaCompartida} />}
-              <PafHitosCard project={project} meetings={meetings} hito={portal.draft.hito} mostrarAvance={portal.draft.mostrarAvance !== false}
-                onSetHito={(n) => portal.set({ hito: n })} onToggleAvance={(v) => portal.set({ mostrarAvance: v })} onUpdateProject={onUpdateProject} recorrido={showAlta ? 'presencia' : 'web'} etapa={project.pafEtapa || 'presencia'} />
-
               {toReview.length > 0 && (
                 <Card title={`Para revisar (${toReview.length})`} hint="Avisó que las terminó. Aprobá o volvé a habilitar." tone="amber">
                   <TaskList tasks={toReview} work={work} />
                 </Card>
               )}
 
-              <Card title="Esta semana" action={adding !== 'semana' && <SmallButton onClick={() => setAdding('semana')}>{hasWeek ? 'Editar' : '+ Foco y objetivos'}</SmallButton>}>
+              <Card id="paf-portal" title="Su portal" hint="Un aviso va arriba de todo. Abajo, links, videos, archivos, textos y lo que le habilitás de la Biblioteca. El ojo muestra u oculta; las flechas ordenan." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
+                <div className="space-y-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.03] p-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-[var(--semantic-amber)]">Aviso fijado arriba</p>
+                    {adding !== 'anuncio' && <SmallButton onClick={() => setAdding('anuncio')}>+ Aviso</SmallButton>}
+                  </div>
+                {(project.pafAnuncios || []).length > 0 || adding === 'anuncio'
+                  ? <PafAnnouncements project={project} meetings={meetings} onUpdateProject={onUpdateProject} showForm={adding === 'anuncio'} onDone={done} bare />
+                  : <p className="text-[11px] text-[var(--text-tertiary)]">Sin aviso. Sirve para lo importante de la semana.</p>}
+                </div>
+                <PafBloques project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'bloque'} onDone={done} />
+              </Card>
+
+              <Card id="paf-semana" title="Esta semana" action={adding !== 'semana' && <SmallButton onClick={() => setAdding('semana')}>{hasWeek ? 'Editar' : '+ Foco y objetivos'}</SmallButton>}>
                 {adding === 'semana' ? (
                   <div className="space-y-2">
                     <textarea className={input} rows={2} value={portal.draft.resumen} placeholder="Foco de la semana (lo lee arriba de todo)" onChange={(e) => portal.set({ resumen: e.target.value })} />
                     <PafWeekGoals project={project} publishedId={portal.published?.clienteId} />
                     <SmallButton onClick={done}>Listo</SmallButton>
                   </div>
-                ) : hasWeek ? <p className="text-xs text-zinc-300 whitespace-pre-line line-clamp-3">{portal.draft.resumen}</p> : <Empty>Sin foco cargado: no se muestra.</Empty>}
+                ) : hasWeek ? <p className="text-xs text-[var(--text-secondary)] whitespace-pre-line line-clamp-3">{portal.draft.resumen}</p> : <Empty>Sin foco cargado: no se muestra.</Empty>}
               </Card>
 
               <Card title="Mientras tanto, nosotros" hint="Opcional. Lo que querés contarle que estás haciendo, una línea por cosa. Si lo dejás vacío no aparece en su portal.">
                 <textarea className={input} rows={2} value={portal.draft.nosotros || ''} placeholder="Ej: Estamos armando tu kit de presencia: te lo mostramos la semana que viene." onChange={(e) => portal.set({ nosotros: e.target.value })} />
               </Card>
 
-              <Card title="Su portal" hint="Un aviso va arriba de todo. Abajo, links, videos, archivos, textos y lo que le habilitás de la Biblioteca. El ojo muestra u oculta; las flechas ordenan." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
-                <div className="space-y-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.03] p-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold text-amber-200">Aviso fijado arriba</p>
-                    {adding !== 'anuncio' && <SmallButton onClick={() => setAdding('anuncio')}>+ Aviso</SmallButton>}
-                  </div>
-                {(project.pafAnuncios || []).length > 0 || adding === 'anuncio'
-                  ? <PafAnnouncements project={project} meetings={meetings} onUpdateProject={onUpdateProject} showForm={adding === 'anuncio'} onDone={done} bare />
-                  : <p className="text-[11px] text-zinc-500">Sin aviso. Sirve para lo importante de la semana.</p>}
-                </div>
-                <PafBloques project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'bloque'} onDone={done} />
-              </Card>
-
               <Card title="Tus números" hint="Solo los reales, con fuente y período. El cliente los ve si prendés “Tus números” en Ajustes.">
                 <NumerosEditor draft={portal.draft} onChange={portal.set} />
               </Card>
 
-              <Card title="Reporte del viernes" hint="Se arma con lo que cargaste en la semana. Los números los ponés vos." action={adding !== 'reporte' && <SmallButton onClick={() => setAdding('reporte')}>Armar reporte</SmallButton>}>
+              <Card id="paf-reporte" title="Reporte del viernes" hint="Se arma con lo que cargaste en la semana. Los números los ponés vos." action={adding !== 'reporte' && <SmallButton onClick={() => setAdding('reporte')}>Armar reporte</SmallButton>}>
                 <PafReportes project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'reporte'} onOpen={(o) => setAdding(o ? 'reporte' : null)} />
               </Card>
+
+              <PafHitosCard project={project} meetings={meetings} hito={portal.draft.hito} mostrarAvance={portal.draft.mostrarAvance !== false}
+                onSetHito={(n) => portal.set({ hito: n })} onToggleAvance={(v) => portal.set({ mostrarAvance: v })} onUpdateProject={onUpdateProject} recorrido={showAlta ? 'presencia' : 'web'} etapa={project.pafEtapa || 'presencia'} />
             </>
           )}
 
           {section === 'tareas' && (
             <>
-              <Card title="Lo que necesitamos de vos" action={adding !== 'tarea' && <SmallButton onClick={() => setAdding('tarea')}>+ Tarea</SmallButton>}>
+              <Card id="paf-tareas" title="Lo que necesitamos de vos" action={adding !== 'tarea' && <SmallButton onClick={() => setAdding('tarea')}>+ Tarea</SmallButton>}>
                 {adding === 'tarea' && <AddTask work={work} onDone={done} />}
                 {toReview.length > 0 && <TaskList tasks={toReview} work={work} />}
                 {work.tasks.some((t) => t.estado !== 'enviada' && t.estado !== 'aprobada') && <TaskList tasks={work.tasks.filter((t) => t.estado !== 'enviada' && t.estado !== 'aprobada')} work={work} />}
                 {!work.tasks.length && adding !== 'tarea' && <Empty>Sin tareas todavía.</Empty>}
                 <Hechas tasks={work.tasks.filter((t) => t.estado === 'aprobada')} work={work} />
               </Card>
-              {showAlta && <p className="text-[11px] text-zinc-500">Las tareas de cada tema del método se cargan desde <button type="button" onClick={() => setSection('plan')} className="font-bold text-zinc-300 hover:text-zinc-100">Plan → Empezar tema</button>.</p>}
+              {showAlta && <p className="text-[11px] text-[var(--text-tertiary)]">Las tareas de cada tema del método se cargan desde <button type="button" onClick={() => setSection('plan')} className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Plan → Empezar tema</button>.</p>}
             </>
           )}
 
@@ -307,13 +320,13 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           )}
 
           {section === 'entregas' && (
-            <Card title="Entregas" action={adding !== 'entrega' && <SmallButton onClick={() => setAdding('entrega')}>+ Entrega</SmallButton>}>
+            <Card id="paf-entregas" title="Entregas" action={adding !== 'entrega' && <SmallButton onClick={() => setAdding('entrega')}>+ Entrega</SmallButton>}>
               {work.deliveries.length || adding === 'entrega' ? <Deliveries work={work} showForm={adding === 'entrega'} onDone={done} /> : <Empty>Sin entregas todavía.</Empty>}
             </Card>
           )}
 
           {section === 'archivos' && (
-            <Card title="Accesos" hint="Pegá el link: el https, el nombre y el ícono se completan solos. La carpeta interna y la ficha nunca se publican.">
+            <Card id="paf-accesos" title="Accesos" hint="Pegá el link: el https, el nombre y el ícono se completan solos. La carpeta interna y la ficha nunca se publican.">
               <AccessEditor items={accesos} privados={portal.privados} startAdding={adding === 'acceso'} onChange={(list) => { portal.set({ accesos: list }); }} />
             </Card>
           )}
@@ -330,10 +343,10 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
               </Card>
               <BrandBlock portal={portal} studio={project.clientName} />
               <Card title="Quién puede entrar" hint="Solo estos correos, con su cuenta de Google. El del alta se agrega solo.">
-                <label className="block text-[11px] text-zinc-400">ID del cliente
+                <label className="block text-[11px] text-[var(--text-secondary)]">ID del cliente
                   <input className={`${input} font-mono`} value={portal.clienteId} disabled={!!portal.published} placeholder={showAlta ? 'PAF-002' : 'Se asigna solo al publicar (WEB-001)'} onChange={(e) => portal.setClienteId(e.target.value.toUpperCase())} />
                 </label>
-                <label className="block text-[11px] text-zinc-400 mt-2">Correos autorizados
+                <label className="block text-[11px] text-[var(--text-secondary)] mt-2">Correos autorizados
                   <input className={input} value={portal.emailsText} placeholder="estudio@gmail.com, socia@gmail.com" onChange={(e) => portal.setEmailsText(e.target.value)} />
                 </label>
               </Card>
@@ -349,8 +362,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
               )}
               {portal.published && (
                 <div className="rounded-xl border border-rose-500/20 p-3 flex items-center gap-3">
-                  <p className="flex-1 text-[11px] text-zinc-400">Despublicar: el cliente deja de ver su portal.</p>
-                  <button type="button" onClick={portal.unpublish} disabled={portal.busy} className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/10">Despublicar</button>
+                  <p className="flex-1 text-[11px] text-[var(--text-secondary)]">Despublicar: el cliente deja de ver su portal.</p>
+                  <button type="button" onClick={portal.unpublish} disabled={portal.busy} className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--semantic-red)] hover:bg-rose-500/10">Despublicar</button>
                 </div>
               )}
             </>
@@ -359,7 +372,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       </div>
       {/* Así lo ve el estudio, en vivo (pantallas grandes) */}
       {portal.published && (
-        <aside aria-label={`Así lo ve ${project.clientName}`} className="sticky top-4 hidden 2xl:block">
+        <aside aria-label={`Así lo ve ${project.clientName}`} className={ancho && celuAlLado ? 'sticky top-4' : 'hidden'}>
           <div className="mb-3 flex items-center justify-between">
             <span className="font-display text-lg font-bold text-[var(--text-primary)]">Así lo ve {project.clientName}</span>
             <span className="flex items-center gap-1.5 text-xs text-[#2FB878]"><span className="h-2 w-2 rounded-full bg-[#3DD68C]" />en vivo</span>
@@ -375,13 +388,13 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
 };
 
 /** Bloque de una sección: título, ayuda corta y la acción a la derecha */
-function Card({ title, hint, action, tone, children }: { title: string; hint?: string; action?: React.ReactNode; tone?: 'amber'; children: React.ReactNode }) {
+function Card({ id, title, hint, action, tone, children }: { id?: string; title: string; hint?: string; action?: React.ReactNode; tone?: 'amber'; children: React.ReactNode }) {
   return (
-    <section className={`rounded-2xl border p-3.5 space-y-2.5 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]'}`}>
+    <section id={id} className={`scroll-mt-24 rounded-2xl border p-3.5 space-y-2.5 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]'}`}>
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
           <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">{title}</h3>
-          {hint && <p className="text-[11px] text-zinc-500">{hint}</p>}
+          {hint && <p className="text-[11px] text-[var(--text-tertiary)]">{hint}</p>}
         </div>
         {action}
       </div>
@@ -391,7 +404,7 @@ function Card({ title, hint, action, tone, children }: { title: string; hint?: s
 }
 
 function SmallButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="shrink-0 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1 text-[11px] font-bold text-zinc-200">{children}</button>;
+  return <button type="button" onClick={onClick} className="shrink-0 rounded-full border border-[var(--border-strong)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]">{children}</button>;
 }
 
 /** Las tareas aprobadas quedan plegadas: «Ver N hechas» */
@@ -409,7 +422,7 @@ function Hechas({ tasks, work }: { tasks: PafTask[]; work: ReturnType<typeof use
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="text-[11px] text-zinc-500">{children}</p>;
+  return <p className="text-[11px] text-[var(--text-tertiary)]">{children}</p>;
 }
 
 // ---------- Guardar y publicar ----------
@@ -420,15 +433,15 @@ function SaveBar({ portal }: { portal: ReturnType<typeof usePortalDraft> }) {
   if (published === undefined) return null;
   const hora = (d: Date) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const last = savedAt || (published ? new Date(published.actualizadoEn) : null);
-  const state = errors.length ? { icon: <CircleAlert className="w-4 h-4 text-rose-300" />, text: 'No se publicó: revisá lo que dice arriba' }
-    : busy || pending ? { icon: <Loader2 className="w-4 h-4 animate-spin text-zinc-400" />, text: 'Guardando…' }
-    : !published ? { icon: <Radio className="w-4 h-4 text-amber-300" />, text: 'Tu cliente todavía no ve nada' }
-    : dirty ? { icon: <CircleAlert className="w-4 h-4 text-amber-300" />, text: 'Hay cambios que tu cliente no ve' }
-    : { icon: <Check className="w-4 h-4 text-emerald-400" />, text: `Guardado · tu cliente lo ve desde las ${last ? hora(last) : ''}` };
+  const state = errors.length ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-red)]" />, text: 'No se publicó: revisá lo que dice arriba' }
+    : busy || pending ? { icon: <Loader2 className="w-4 h-4 animate-spin text-[var(--text-secondary)]" />, text: 'Guardando…' }
+    : !published ? { icon: <Radio className="w-4 h-4 text-[var(--semantic-amber)]" />, text: 'Tu cliente todavía no ve nada' }
+    : dirty ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-amber)]" />, text: 'Hay cambios que tu cliente no ve' }
+    : { icon: <Check className="w-4 h-4 text-[var(--semantic-green)]" />, text: `Guardado · tu cliente lo ve desde las ${last ? hora(last) : ''}` };
   return (
-    <div className="sticky bottom-24 z-10 flex items-center gap-3 rounded-xl border border-zinc-700 bg-zinc-900/95 px-3 py-2.5 shadow-lg shadow-black/40 backdrop-blur" role="status">
+    <div className="sticky bottom-24 lg:bottom-4 z-10 flex items-center gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-3 py-2.5 shadow-lg shadow-black/40 backdrop-blur" role="status">
       {state.icon}
-      <span className="flex-1 min-w-0 text-xs text-zinc-200">{state.text}</span>
+      <span className="flex-1 min-w-0 text-xs text-[var(--text-primary)]">{state.text}</span>
       <button type="button" onClick={portal.publish} disabled={busy} className="btn-solid-primary shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
         {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{published ? 'Guardar y publicar' : 'Publicar portal'}
       </button>
@@ -457,23 +470,23 @@ function BrandBlock({ portal, studio }: { portal: ReturnType<typeof usePortalDra
     }
   };
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-zinc-800 p-3">
-      <button type="button" onClick={() => fileRef.current?.click()} className="relative flex w-14 h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-zinc-700 bg-white/[0.03] hover:border-zinc-500" aria-label="Subir logo">
-        {loading ? <Loader2 className="w-4 h-4 animate-spin text-zinc-400" /> : logo ? <img src={logo} alt={`Logo de ${studio}`} className="max-w-full max-h-full object-contain p-1.5" /> : <ImagePlus className="w-5 h-5 text-zinc-500" />}
+    <div className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] p-3">
+      <button type="button" onClick={() => fileRef.current?.click()} className="relative flex w-14 h-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-[var(--border-strong)] bg-white/[0.03] hover:border-[var(--border-strong)]" aria-label="Subir logo">
+        {loading ? <Loader2 className="w-4 h-4 animate-spin text-[var(--text-secondary)]" /> : logo ? <img src={logo} alt={`Logo de ${studio}`} className="max-w-full max-h-full object-contain p-1.5" /> : <ImagePlus className="w-5 h-5 text-[var(--text-tertiary)]" />}
       </button>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-semibold text-zinc-100">Marca del cliente</p>
-        <p className="text-[11px] text-zinc-500">{logo ? 'Aparece arriba en su portal y en la pestaña.' : 'Subí su logo: se achica solo y le da su identidad al portal.'}</p>
-        {error && <p role="alert" className="text-[11px] text-rose-300">{error}</p>}
+        <p className="text-xs font-semibold text-[var(--text-primary)]">Marca del cliente</p>
+        <p className="text-[11px] text-[var(--text-tertiary)]">{logo ? 'Aparece arriba en su portal y en la pestaña.' : 'Subí su logo: se achica solo y le da su identidad al portal.'}</p>
+        {error && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{error}</p>}
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-          <button type="button" onClick={() => fileRef.current?.click()} className="font-bold text-zinc-300 hover:text-zinc-100">{logo ? 'Cambiar logo' : 'Subir logo'}</button>
-          {logo && <button type="button" onClick={() => portal.set({ logo: undefined })} className="text-zinc-500 hover:text-rose-300">Quitar</button>}
-          <label className="ml-auto inline-flex items-center gap-1.5 text-zinc-400">
+          <button type="button" onClick={() => fileRef.current?.click()} className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">{logo ? 'Cambiar logo' : 'Subir logo'}</button>
+          {logo && <button type="button" onClick={() => portal.set({ logo: undefined })} className="text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]">Quitar</button>}
+          <label className="ml-auto inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
             Color
-            <input type="color" value={marca || '#a1a1aa'} onChange={(e) => portal.set({ marca: e.target.value })} className="w-6 h-6 cursor-pointer rounded border border-zinc-700 bg-transparent p-0" aria-label="Color de su marca" />
+            <input type="color" value={marca || '#a1a1aa'} onChange={(e) => portal.set({ marca: e.target.value })} className="w-6 h-6 cursor-pointer rounded border border-[var(--border-strong)] bg-transparent p-0" aria-label="Color de su marca" />
           </label>
-          {marca && <button type="button" onClick={() => portal.set({ marca: undefined })} className="text-zinc-500 hover:text-zinc-300">Sin color</button>}
+          {marca && <button type="button" onClick={() => portal.set({ marca: undefined })} className="text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">Sin color</button>}
         </div>
       </div>
     </div>
@@ -488,14 +501,27 @@ function BrandBlock({ portal, studio }: { portal: ReturnType<typeof usePortalDra
 function PortalPreview({ portal }: { portal: PafPortalDoc }) {
   return (
     <figure className="mx-auto w-full max-w-[400px]">
-      <div className="h-[640px] overflow-y-auto overscroll-contain rounded-[28px] border-[6px] border-zinc-800 bg-[var(--bg-app)] shadow-2xl [transform:translateZ(0)]">
-        <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="w-4 h-4 animate-spin text-zinc-500" /></div>}>
+      <div className="h-[640px] overflow-y-auto overscroll-contain rounded-[28px] border-[6px] border-[var(--border-subtle)] bg-[var(--bg-app)] shadow-2xl [transform:translateZ(0)]">
+        <Suspense fallback={<div className="flex h-full items-center justify-center"><Loader2 className="w-4 h-4 animate-spin text-[var(--text-tertiary)]" /></div>}>
           <PortalPreviewScreen portal={portal} />
         </Suspense>
       </div>
-      <figcaption className="mt-2 text-center text-[11px] text-zinc-500">Así lo ve ahora. Se actualiza solo; los botones no hacen nada acá.</figcaption>
+      <figcaption className="mt-2 text-center text-[11px] text-[var(--text-tertiary)]">Así lo ve ahora. Se actualiza solo; los botones no hacen nada acá.</figcaption>
     </figure>
   );
+}
+
+/** Pantalla ancha (desde 1280 px): ahí el celular va al costado */
+function useAncho() {
+  const q = '(min-width: 1280px)';
+  const [ok, setOk] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setOk(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return ok;
 }
 
 // ---------- Encabezado ----------
@@ -506,7 +532,7 @@ function PanelHeader({ portal, project, studio, phone, preview, onTogglePreview 
   const updated = published ? new Date(published.actualizadoEn) : null;
   const when = updated ? (Date.now() - updated.getTime() < 60000 ? 'recién' : updated.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : '';
 
-  if (published === undefined) return <div className="h-16 rounded-xl border border-zinc-800 animate-pulse" aria-hidden />;
+  if (published === undefined) return <div className="h-16 rounded-xl border border-[var(--border-subtle)] animate-pulse" aria-hidden />;
 
   return (
     <div className={`rounded-xl border p-3 space-y-3 ${published ? 'border-emerald-500/25 bg-emerald-500/[0.04]' : 'border-amber-400/40 bg-amber-400/[0.06]'}`}>
@@ -517,20 +543,20 @@ function PanelHeader({ portal, project, studio, phone, preview, onTogglePreview 
             <span className="relative inline-flex w-2 h-2 rounded-full bg-emerald-500" />
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-zinc-100">En vivo: lo que cargues acá le llega solo</p>
-            <p className="text-[11px] text-zinc-400">Última actualización {when} · {published.emailsAutorizados.length} {published.emailsAutorizados.length === 1 ? 'correo puede' : 'correos pueden'} entrar</p>
+            <p className="text-xs font-semibold text-[var(--text-primary)]">En vivo: lo que cargues acá le llega solo</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">Última actualización {when} · {published.emailsAutorizados.length} {published.emailsAutorizados.length === 1 ? 'correo puede' : 'correos pueden'} entrar</p>
           </div>
-          <span className="text-[10px] font-mono text-zinc-500">{published.clienteId}</span>
+          <span className="text-[10px] font-mono text-[var(--text-tertiary)]">{published.clienteId}</span>
         </div>
       ) : (
         <div className="flex items-start gap-2.5">
-          <Radio className="mt-0.5 w-4 h-4 shrink-0 text-amber-300" aria-hidden />
+          <Radio className="mt-0.5 w-4 h-4 shrink-0 text-[var(--semantic-amber)]" aria-hidden />
           <div className="flex-1 min-w-0 space-y-2">
             <div>
-              <p className="text-xs font-semibold text-zinc-100">{studio} todavía no ve nada de esto</p>
-              <p className="text-[11px] text-zinc-400">Publicá el portal una vez. Desde ahí, cada anuncio, tarea, acceso, entrega o reunión que cargues le aparece solo.</p>
+              <p className="text-xs font-semibold text-[var(--text-primary)]">{studio} todavía no ve nada de esto</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">Publicá el portal una vez. Desde ahí, cada anuncio, tarea, acceso, entrega o reunión que cargues le aparece solo.</p>
             </div>
-            <label className="block text-[11px] text-zinc-400">Correos que pueden entrar (cuenta de Google)
+            <label className="block text-[11px] text-[var(--text-secondary)]">Correos que pueden entrar (cuenta de Google)
               <input className={input} value={portal.emailsText} placeholder="estudio@gmail.com, socia@gmail.com" onChange={(e) => portal.setEmailsText(e.target.value)} />
             </label>
           </div>
@@ -544,22 +570,22 @@ function PanelHeader({ portal, project, studio, phone, preview, onTogglePreview 
           </button>
         )}
         {published && (
-          <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 text-xs font-bold" title={`Así ve ${studio} su portal (solo lectura)`}>
+          <a href={viewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-3 py-1.5 text-xs font-bold" title={`Así ve ${studio} su portal (solo lectura)`}>
             <Eye className="w-3.5 h-3.5" /> Ver como cliente
           </a>
         )}
         {published && (
-          <button type="button" onClick={onTogglePreview} aria-pressed={preview} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${preview ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'}`}>
+          <button type="button" onClick={onTogglePreview} aria-pressed={preview} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold ${preview ? 'bg-[var(--solid-contrast-bg)] text-[var(--solid-contrast-text)]' : 'bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]'}`}>
             <Smartphone className="w-3.5 h-3.5" /> {preview ? 'Cerrar vista previa' : 'Vista previa'}
           </button>
         )}
         {published && phone && whatsappDigits(phone).length >= 10 && <AvisarleMenu project={project} published={published} phone={whatsappDigits(phone)} />}
-        <button type="button" onClick={portal.copyLink} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 text-xs font-bold">
+        <button type="button" onClick={portal.copyLink} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-3 py-1.5 text-xs font-bold">
           <Copy className="w-3.5 h-3.5" /> Copiar enlace
         </button>
       </div>
-      {portal.errors.length > 0 && <ul role="alert" className="text-[11px] text-rose-300 space-y-0.5">{portal.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      {portal.notice && <p role="status" className="text-[11px] text-emerald-300">{portal.notice}</p>}
+      {portal.errors.length > 0 && <ul role="alert" className="text-[11px] text-[var(--semantic-red)] space-y-0.5">{portal.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+      {portal.notice && <p role="status" className="text-[11px] text-[var(--semantic-green)]">{portal.notice}</p>}
     </div>
   );
 }
@@ -568,8 +594,8 @@ function Block({ title, hint, badge, children }: { title: string; hint?: string;
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="flex items-center gap-1.5 text-xs font-bold text-zinc-100">{title}{badge}</h3>
-        {hint && <p className="text-[11px] text-zinc-500">{hint}</p>}
+        <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">{title}{badge}</h3>
+        {hint && <p className="text-[11px] text-[var(--text-tertiary)]">{hint}</p>}
       </div>
       {children}
     </section>
@@ -847,14 +873,14 @@ function CartaSelect({ item, tipo, work, onChange }: { item: { id: string; titul
   const temaTitulo = item.tema ? temaPorId(item.tema).titulo : '';
   const otras = cartasEnUso(work.tasks, work.deliveries).filter((x) => x !== temaTitulo || !!libre);
   return (
-    <label className="inline-flex items-center gap-1 text-[10px] font-normal text-zinc-500" title="En qué carta del portal lo ve el cliente. Lo que va en la misma carta se ve junto (la tarea y su devolución).">
+    <label className="inline-flex items-center gap-1 text-[10px] font-normal text-[var(--text-tertiary)]" title="En qué carta del portal lo ve el cliente. Lo que va en la misma carta se ve junto (la tarea y su devolución).">
       Va en
       <select aria-label="Carta del portal" value={value} onChange={(e) => {
         const v = e.target.value;
         if (v !== '__nueva') { onChange(v || undefined); return; }
         const nombre = window.prompt('Nombre de la carta (lo ve el cliente). Ej: Fotos del estudio')?.trim();
         if (nombre) onChange(nombre.slice(0, 80));
-      }} className="max-w-[11rem] rounded-md bg-zinc-950 border border-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+      }} className="max-w-[11rem] rounded-md bg-[var(--bg-app)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
         <option value="">{temaTitulo ? `Su tema: ${temaTitulo}` : 'Sola (carta propia)'}</option>
         {temaTitulo && <option value={CARTA_SOLA}>Sola (carta propia)</option>}
         {otras.map((x) => <option key={x} value={x}>{x}</option>)}
@@ -878,20 +904,20 @@ function TaskItem({ t, work }: { t: PafTask; work: Work }) {
   const canReopen = t.estado === 'enviada' || t.estado === 'aprobada';
 
   return (
-    <li className="rounded-lg border border-zinc-800 p-2.5 space-y-2">
+    <li className="rounded-lg border border-[var(--border-subtle)] p-2.5 space-y-2">
       <div className="flex items-start gap-2">
-        <span className="flex-1 min-w-0 text-xs text-zinc-100">
-          <span className="font-semibold">{t.titulo}</span>{t.fecha && <span className="text-zinc-500"> · {t.fecha}</span>}
-          {t.paraQue && <span className="block text-[11px] text-zinc-300"><span className="text-zinc-500">Para qué: </span>{t.paraQue}</span>}
-          {t.detalle && <span className="block text-[11px] text-zinc-400">{t.detalle}</span>}
-          <span className="block text-[10px] text-zinc-500">Hace: {PAF_RESPONSABLE_LABEL[t.responsable || 'estudio']}{t.tema && <span className="ml-2">· {temaPorId(t.tema).titulo}</span>}{t.prioritaria && <span className="ml-2 text-amber-300">★ Va primero en su portal</span>}</span>
-          {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-sky-300 truncate">{t.link}</a>}
-          {t.pideArchivos && <span className="block text-[10px] text-zinc-500">Pide archivos · link a Materiales</span>}
-          {t.motivo && t.estado === 'habilitada' && <span className="block text-[10px] text-sky-300">Reabierta: {t.motivo}</span>}
-          {t.aprobacion && <span className="block text-[10px] text-emerald-400">Aprobada el {t.aprobacion.fecha.slice(0, 10)} por {t.aprobacion.canal}</span>}
-          {t.estado === 'enviada' && t.avisoEn && <span className="block text-[10px] text-amber-300">Avisó que terminó el {t.avisoEn.slice(0, 10)}</span>}
+        <span className="flex-1 min-w-0 text-xs text-[var(--text-primary)]">
+          <span className="font-semibold">{t.titulo}</span>{t.fecha && <span className="text-[var(--text-tertiary)]"> · {t.fecha}</span>}
+          {t.paraQue && <span className="block text-[11px] text-[var(--text-secondary)]"><span className="text-[var(--text-tertiary)]">Para qué: </span>{t.paraQue}</span>}
+          {t.detalle && <span className="block text-[11px] text-[var(--text-secondary)]">{t.detalle}</span>}
+          <span className="block text-[10px] text-[var(--text-tertiary)]">Hace: {PAF_RESPONSABLE_LABEL[t.responsable || 'estudio']}{t.tema && <span className="ml-2">· {temaPorId(t.tema).titulo}</span>}{t.prioritaria && <span className="ml-2 text-[var(--semantic-amber)]">★ Va primero en su portal</span>}</span>
+          {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-[var(--semantic-indigo)] truncate">{t.link}</a>}
+          {t.pideArchivos && <span className="block text-[10px] text-[var(--text-tertiary)]">Pide archivos · link a Materiales</span>}
+          {t.motivo && t.estado === 'habilitada' && <span className="block text-[10px] text-[var(--semantic-indigo)]">Reabierta: {t.motivo}</span>}
+          {t.aprobacion && <span className="block text-[10px] text-[var(--semantic-green)]">Aprobada el {t.aprobacion.fecha.slice(0, 10)} por {t.aprobacion.canal}</span>}
+          {t.estado === 'enviada' && t.avisoEn && <span className="block text-[10px] text-[var(--semantic-amber)]">Avisó que terminó el {t.avisoEn.slice(0, 10)}</span>}
         </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${t.estado === 'habilitada' && t.motivo ? 'bg-amber-400/15 text-amber-300' : STATE_STYLE[t.estado]}`}>{t.estado === 'habilitada' && t.motivo ? 'Requiere ajustes' : PAF_TASK_STATE_LABEL[t.estado]}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${t.estado === 'habilitada' && t.motivo ? 'bg-amber-400/15 text-[var(--semantic-amber)]' : STATE_STYLE[t.estado]}`}>{t.estado === 'habilitada' && t.motivo ? 'Requiere ajustes' : PAF_TASK_STATE_LABEL[t.estado]}</span>
       </div>
 
       {editing ? (
@@ -901,36 +927,36 @@ function TaskItem({ t, work }: { t: PafTask; work: Work }) {
           <textarea className={`${input} min-h-[64px]`} value={f.detalle} placeholder="Cómo hacerla (opcional)" onChange={(e) => setF({ ...f, detalle: e.target.value })} />
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" className={`${input} w-40`} value={f.fecha} aria-label="Para cuándo" onChange={(e) => setF({ ...f, fecha: e.target.value })} />
-            <button type="button" disabled={!f.titulo.trim()} onClick={() => { work.edit(t.id, { titulo: f.titulo.trim(), paraQue: f.paraQue.trim(), detalle: f.detalle.trim(), fecha: f.fecha }); setEditing(false); }} className="rounded-lg bg-sky-500/15 text-sky-300 px-2 py-1 text-[11px] font-bold disabled:opacity-50">Guardar</button>
-            <button type="button" onClick={() => setEditing(false)} className="text-[11px] text-zinc-400">Cancelar</button>
+            <button type="button" disabled={!f.titulo.trim()} onClick={() => { work.edit(t.id, { titulo: f.titulo.trim(), paraQue: f.paraQue.trim(), detalle: f.detalle.trim(), fecha: f.fecha }); setEditing(false); }} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1 text-[11px] font-bold disabled:opacity-50">Guardar</button>
+            <button type="button" onClick={() => setEditing(false)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
           </div>
         </div>
       ) : reopening ? (
         <div className="space-y-1.5">
           <input autoFocus className={input} maxLength={140} value={motivo} placeholder="Qué ajustar (lo ve el estudio). Ej: faltan las fotos de la obra Belgrano" onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && motivo.trim() && (work.reopen(t.id, motivo), setReopening(false))} />
           <div className="flex gap-2">
-            <button type="button" disabled={!motivo.trim()} onClick={() => { work.reopen(t.id, motivo); setReopening(false); setMotivo(''); }} className="rounded-lg bg-sky-500/15 text-sky-300 px-2 py-1 text-[11px] font-bold disabled:opacity-50">Pedir ajustes</button>
-            <button type="button" onClick={() => setReopening(false)} className="text-[11px] text-zinc-400">Cancelar</button>
+            <button type="button" disabled={!motivo.trim()} onClick={() => { work.reopen(t.id, motivo); setReopening(false); setMotivo(''); }} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1 text-[11px] font-bold disabled:opacity-50">Pedir ajustes</button>
+            <button type="button" onClick={() => setReopening(false)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          {t.estado === 'borrador' && <button type="button" onClick={() => work.enable(t.id)} className="rounded-lg bg-sky-500/15 text-sky-300 px-2 py-1">Habilitar</button>}
-          {(t.estado === 'borrador' || t.estado === 'habilitada') && <button type="button" onClick={() => { setF({ titulo: t.titulo, paraQue: t.paraQue || '', detalle: t.detalle || '', fecha: t.fecha || '' }); setEditing(true); }} className="rounded-lg bg-zinc-800 text-zinc-300 px-2 py-1">Editar</button>}
-          {t.estado === 'habilitada' && <button type="button" onClick={() => work.hide(t.id)} className="rounded-lg bg-zinc-800 text-zinc-300 px-2 py-1">Ocultar</button>}
-          {t.estado === 'habilitada' && <button type="button" onClick={() => work.togglePrioritaria(t.id)} title="Su carta es la primera que ve en «Ahora»" className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 ${t.prioritaria ? 'bg-amber-400/15 text-amber-300' : 'bg-zinc-800 text-zinc-300'}`}><Star className="w-3 h-3" />{t.prioritaria ? 'Va primero' : 'Ponerla primero'}</button>}
-          {canApprove && t.estado === 'enviada' && <span className="text-[10px] font-normal text-zinc-500">Revisala y confirmá:</span>}
+          {t.estado === 'borrador' && <button type="button" onClick={() => work.enable(t.id)} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1">Habilitar</button>}
+          {(t.estado === 'borrador' || t.estado === 'habilitada') && <button type="button" onClick={() => { setF({ titulo: t.titulo, paraQue: t.paraQue || '', detalle: t.detalle || '', fecha: t.fecha || '' }); setEditing(true); }} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">Editar</button>}
+          {t.estado === 'habilitada' && <button type="button" onClick={() => work.hide(t.id)} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">Ocultar</button>}
+          {t.estado === 'habilitada' && <button type="button" onClick={() => work.togglePrioritaria(t.id)} title="Su carta es la primera que ve en «Ahora»" className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 ${t.prioritaria ? 'bg-amber-400/15 text-[var(--semantic-amber)]' : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'}`}><Star className="w-3 h-3" />{t.prioritaria ? 'Va primero' : 'Ponerla primero'}</button>}
+          {canApprove && t.estado === 'enviada' && <span className="text-[10px] font-normal text-[var(--text-tertiary)]">Revisala y confirmá:</span>}
           {canApprove && (
             <span className="inline-flex items-center rounded-lg overflow-hidden border border-emerald-500/30">
-              <button type="button" onClick={() => { hapticFeedback.success(); work.approve(t.id, canal); }} className="inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-300 px-2 py-1"><Check className="w-3 h-3" />Completada</button>
-              <select aria-label="Canal de la aprobación" value={canal} onChange={(e) => setCanal(e.target.value)} className="bg-transparent text-emerald-300 text-[11px] px-1 py-1 border-l border-emerald-500/30">
+              <button type="button" onClick={() => { hapticFeedback.success(); work.approve(t.id, canal); }} className="inline-flex items-center gap-1 bg-emerald-500/15 text-[var(--semantic-green)] px-2 py-1"><Check className="w-3 h-3" />Completada</button>
+              <select aria-label="Canal de la aprobación" value={canal} onChange={(e) => setCanal(e.target.value)} className="bg-transparent text-[var(--semantic-green)] text-[11px] px-1 py-1 border-l border-emerald-500/30">
                 {APPROVAL_CHANNELS.map((c) => <option key={c}>{c}</option>)}
               </select>
             </span>
           )}
-          {canReopen && <button type="button" onClick={() => setReopening(true)} className="inline-flex items-center gap-1 rounded-lg bg-zinc-800 text-zinc-300 px-2 py-1"><Undo2 className="w-3 h-3" />Pedir ajustes</button>}
+          {canReopen && <button type="button" onClick={() => setReopening(true)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1"><Undo2 className="w-3 h-3" />Pedir ajustes</button>}
           <CartaSelect item={t} tipo="t" work={work} onChange={(c) => work.setCarta(t.id, c)} />
-          <button type="button" aria-label={`Borrar ${t.titulo}`} onClick={() => window.confirm(`¿Borrar la tarea "${t.titulo}"?`) && work.remove(t.id)} className="ml-auto text-zinc-500 hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
+          <button type="button" aria-label={`Borrar ${t.titulo}`} onClick={() => window.confirm(`¿Borrar la tarea "${t.titulo}"?`) && work.remove(t.id)} className="ml-auto text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
         </div>
       )}
     </li>
@@ -939,7 +965,8 @@ function TaskItem({ t, work }: { t: PafTask; work: Work }) {
 
 function AddTask({ work, onDone }: { work: Work; onDone?: () => void }) {
   const [f, setF] = useState({ titulo: '', link: '', detalle: '', fecha: '', paraQue: '', responsable: 'estudio' as PafResponsable });
-  const [visible, setVisible] = useState(false);
+  // Pedirle algo: lo ve ya (se puede destildar para dejarla oculta)
+  const [visible, setVisible] = useState(true);
   const [error, setError] = useState('');
   const add = () => {
     if (!f.titulo.trim()) return;
@@ -952,12 +979,12 @@ function AddTask({ work, onDone }: { work: Work; onDone?: () => void }) {
     onDone?.();
   };
   return (
-    <div className="space-y-1.5 pt-2 border-t border-zinc-800">
+    <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
       <input className={input} value={f.titulo} placeholder="Qué tiene que hacer (ej. Completar la hoja Cliente ideal)" onChange={(e) => setF({ ...f, titulo: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && add()} />
       <input className={input} value={f.paraQue} placeholder="Para qué sirve (ej. con esto definimos a quién le hablamos)" onChange={(e) => setF({ ...f, paraQue: e.target.value })} />
       <input className={input} value={f.link} placeholder="Link al archivo exacto (opcional, https://)" onChange={(e) => setF({ ...f, link: e.target.value })} />
-      <label className="flex items-center gap-2 text-[11px] text-zinc-400">La hace
-        <select className="rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1 text-xs text-zinc-100" value={f.responsable} onChange={(e) => setF({ ...f, responsable: e.target.value as PafResponsable })}>
+      <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">La hace
+        <select className="rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-2 py-1 text-xs text-[var(--text-primary)]" value={f.responsable} onChange={(e) => setF({ ...f, responsable: e.target.value as PafResponsable })}>
           {(Object.keys(PAF_RESPONSABLE_LABEL) as PafResponsable[]).map((r) => <option key={r} value={r}>{PAF_RESPONSABLE_LABEL[r]}</option>)}
         </select>
       </label>
@@ -965,10 +992,10 @@ function AddTask({ work, onDone }: { work: Work; onDone?: () => void }) {
         <input className={input} value={f.detalle} placeholder="Cómo hacerla (opcional)" onChange={(e) => setF({ ...f, detalle: e.target.value })} />
         <input className={`${input} w-36`} type="date" aria-label="Fecha (opcional)" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} />
       </div>
-      {error && <p role="alert" className="text-[11px] text-rose-300">{error}</p>}
-      <button type="button" onClick={add} className="rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1 text-[11px] font-bold">{visible ? 'Agregar y publicar' : 'Agregar (oculta)'}</button>
-      <label className="ml-2 inline-flex items-center gap-1.5 text-[11px] text-zinc-400"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />Que el cliente la vea ya</label>
-      {work.error && <p role="alert" className="text-[11px] text-rose-300">{work.error}</p>}
+      {error && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{error}</p>}
+      <button type="button" onClick={add} disabled={!f.titulo.trim()} className="btn-solid-primary px-3 py-1.5 text-xs disabled:opacity-40">{visible ? 'Pedírselo' : 'Guardar oculta'}</button>
+      <label className="ml-2 inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />Que la vea ya en su portal</label>
+      {work.error && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{work.error}</p>}
     </div>
   );
 }
@@ -1018,58 +1045,16 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
     <div className="space-y-2">
       {recien && (
         <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/[0.05] p-2.5 space-y-1.5" role="status">
-          <p className="text-[11px] font-bold text-emerald-200">✓ {recien.titulo}: entregada{recien.publicada ? ' y en su portal' : ' (oculta en su portal)'}</p>
-          <p className="whitespace-pre-line rounded-md bg-zinc-950/60 p-2 text-[11px] text-zinc-200">{textoRecien}</p>
+          <p className="text-[11px] font-bold text-[var(--semantic-green)]">✓ {recien.titulo}: entregada{recien.publicada ? ' y en su portal' : ' (oculta en su portal)'}</p>
+          <p className="whitespace-pre-line rounded-md bg-[var(--bg-app)]/60 p-2 text-[11px] text-[var(--text-primary)]">{textoRecien}</p>
           <div className="flex flex-wrap items-center gap-3">
             {work.telefono && <a href={formatWhatsAppUrl(work.telefono, textoRecien)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"><MessageCircle className="h-3 w-3" />Abrir WhatsApp con el mensaje</a>}
-            <button type="button" onClick={() => copiarWhatsapp(recien)} className="text-[11px] font-bold text-emerald-300 hover:text-emerald-200">{copiado === recien.id ? 'Copiado ✓' : 'Copiar'}</button>
-            <button type="button" onClick={() => setRecien(null)} className="text-[11px] text-zinc-500 hover:text-zinc-300">Cerrar</button>
+            <button type="button" onClick={() => copiarWhatsapp(recien)} className="text-[11px] font-bold text-[var(--semantic-green)] hover:text-[var(--semantic-green)]">{copiado === recien.id ? 'Copiado ✓' : 'Copiar'}</button>
+            <button type="button" onClick={() => setRecien(null)} className="text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">Cerrar</button>
           </div>
         </div>
       )}
-      {work.deliveries.length > 0 && (
-        <ul className="space-y-1.5">
-          {work.deliveries.map((d) => (
-            <li key={d.id} className="rounded-lg border border-zinc-800 p-2.5 text-xs space-y-1.5">
-              <div className="flex items-start gap-2">
-                <Package className="mt-0.5 w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                <span className="flex-1 min-w-0">
-                  <span className="block truncate">{d.enlace ? <a href={d.enlace} target="_blank" rel="noopener noreferrer" className="underline inline-flex items-center gap-1">{d.titulo}<ExternalLink className="w-3 h-3" /></a> : d.titulo}
-                    {d.version && <span className="text-zinc-500"> · {d.version}</span>}{d.fecha && <span className="text-zinc-500"> · {d.fecha}</span>}</span>
-                  {d.decision && <span className="block text-[11px] text-zinc-400">{d.estado === 'entregada' ? 'Para mirar' : 'Decide'}: {d.decision}{d.hasta && ` · hasta el ${d.hasta.split('-').reverse().slice(0, 2).join('/')}`}{d.canal && ` · por ${d.canal}`}</span>}
-                  <button type="button" onClick={() => copiarWhatsapp(d)} className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 hover:text-emerald-200">{copiado === d.id ? 'Copiado ✓' : 'Copiar WhatsApp'}</button>
-                  <span className="mt-1 block"><CartaSelect item={d} tipo="e" work={work} onChange={(c) => work.saveDeliveries(work.deliveries.map((x) => (x.id === d.id ? conCarta(x, c) : x)))} /></span>
-                </span>
-                <select aria-label="Estado de la entrega" value={d.estado || ''} onChange={(e) => {
-                  const estado = (e.target.value || undefined) as PafDeliveryState | undefined;
-                  update(d.id, { estado, ...(estado === 'entregada' && !d.fecha ? { fecha: getTodayString() } : {}) });
-                }} className="rounded-md bg-zinc-950 border border-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                  <option value="">Por preparar</option>
-                  {(Object.keys(PAF_DELIVERY_STATE_LABEL) as PafDeliveryState[]).filter((k) => k === 'entregada' || k === 'ajustes' || k === d.estado).map((k) => <option key={k} value={k}>{PAF_DELIVERY_STATE_LABEL[k]}</option>)}
-                </select>
-                <label className="flex items-center gap-1 text-[10px] text-zinc-400"><input type="checkbox" checked={d.publicada} onChange={(e) => {
-                  if (!e.target.checked) { update(d.id, { publicada: false }); return; }
-                  setControlando(d.id); setChecks(CONTROL.map(() => false));
-                }} />La ve</label>
-                <button type="button" aria-label={`Borrar ${d.titulo}`} onClick={() => window.confirm(`¿Borrar la entrega "${d.titulo}"?`) && work.saveDeliveries(work.deliveries.filter((x) => x.id !== d.id))} className="text-zinc-500 hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
-              </div>
-              {controlando === d.id && (
-                <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.04] p-2 space-y-1">
-                  <p className="text-[11px] font-semibold text-zinc-100">Antes de mostrarla</p>
-                  {CONTROL.map((c, i) => (
-                    <label key={c} className="flex items-center gap-2 text-[11px] text-zinc-300"><input type="checkbox" checked={!!checks[i]} onChange={(e) => setChecks((x) => x.map((v, j) => (j === i ? e.target.checked : v)))} />{c}</label>
-                  ))}
-                  <div className="flex gap-2 pt-1">
-                    <button type="button" onClick={() => { update(d.id, { publicada: true }); setControlando(null); }} className="btn-solid-primary px-2.5 py-1 text-[11px]">{checks.every(Boolean) ? 'Mostrarla' : 'Mostrarla igual'}</button>
-                    <button type="button" onClick={() => setControlando(null)} className="text-[11px] text-zinc-400">Cancelar</button>
-                  </div>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {showForm && <div className="space-y-1.5">
+      {showForm && <div className="space-y-1.5 rounded-2xl border border-[var(--border-strong)] p-3">
         <div className="flex gap-1.5">
           <input className={input} value={f.titulo} placeholder="Nueva entrega (ej. Kit de cliente ideal)" onChange={(e) => setF({ ...f, titulo: e.target.value })} />
           <input className={`${input} w-24`} value={f.version} placeholder="v1" aria-label="Versión" onChange={(e) => setF({ ...f, version: e.target.value })} />
@@ -1079,14 +1064,56 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
           <input className={`${input} w-36`} type="date" aria-label="Fecha de la entrega" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} />
         </div>
         <input className={input} value={f.decision} placeholder="(Opcional) Qué conviene que mire (ej. si este foco representa al estudio)" onChange={(e) => setF({ ...f, decision: e.target.value })} />
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-300">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[var(--text-secondary)]">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={laVe} onChange={(e) => setLaVe(e.target.checked)} />Que la vea ya en su portal</label>
           <label className="flex items-center gap-1.5" title="Como borrador, con «nació con» este cliente. Necesita el enlace."><input type="checkbox" checked={aBiblioteca} disabled={!f.enlace.trim()} onChange={(e) => setABiblioteca(e.target.checked)} />Guardar también en la Biblioteca</label>
         </div>
-        <p className="text-[10px] text-zinc-500">Queda como Entregada (con la fecha de hoy si no ponés otra) y te deja el WhatsApp escrito. Antes, fijate que en el archivo no haya nada interno.</p>
+        <p className="text-[10px] text-[var(--text-tertiary)]">Queda como Entregada (con la fecha de hoy si no ponés otra) y te deja el WhatsApp escrito. Antes, fijate que en el archivo no haya nada interno.</p>
         <button type="button" onClick={add} className="btn-solid-primary px-3 py-1.5 text-xs">Entregar</button>
       </div>}
-      {(error || work.error) && <p role="alert" className="text-[11px] text-rose-300">{error || work.error}</p>}
+      {work.deliveries.length > 0 && (
+        <ul className="space-y-1.5">
+          {work.deliveries.map((d) => (
+            <li key={d.id} className="rounded-lg border border-[var(--border-subtle)] p-2.5 text-xs space-y-1.5">
+              <div className="flex items-start gap-2">
+                <Package className="mt-0.5 w-3.5 h-3.5 text-[var(--text-tertiary)] shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate">{d.enlace ? <a href={d.enlace} target="_blank" rel="noopener noreferrer" className="underline inline-flex items-center gap-1">{d.titulo}<ExternalLink className="w-3 h-3" /></a> : d.titulo}
+                    {d.version && <span className="text-[var(--text-tertiary)]"> · {d.version}</span>}{d.fecha && <span className="text-[var(--text-tertiary)]"> · {d.fecha}</span>}</span>
+                  {d.decision && <span className="block text-[11px] text-[var(--text-secondary)]">{d.estado === 'entregada' ? 'Para mirar' : 'Decide'}: {d.decision}{d.hasta && ` · hasta el ${d.hasta.split('-').reverse().slice(0, 2).join('/')}`}{d.canal && ` · por ${d.canal}`}</span>}
+                  <button type="button" onClick={() => copiarWhatsapp(d)} className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[var(--semantic-green)] hover:text-[var(--semantic-green)]">{copiado === d.id ? 'Copiado ✓' : 'Copiar WhatsApp'}</button>
+                  <span className="mt-1 block"><CartaSelect item={d} tipo="e" work={work} onChange={(c) => work.saveDeliveries(work.deliveries.map((x) => (x.id === d.id ? conCarta(x, c) : x)))} /></span>
+                </span>
+                <select aria-label="Estado de la entrega" value={d.estado || ''} onChange={(e) => {
+                  const estado = (e.target.value || undefined) as PafDeliveryState | undefined;
+                  update(d.id, { estado, ...(estado === 'entregada' && !d.fecha ? { fecha: getTodayString() } : {}) });
+                }} className="rounded-md bg-[var(--bg-app)] border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
+                  <option value="">Por preparar</option>
+                  {(Object.keys(PAF_DELIVERY_STATE_LABEL) as PafDeliveryState[]).filter((k) => k === 'entregada' || k === 'ajustes' || k === d.estado).map((k) => <option key={k} value={k}>{PAF_DELIVERY_STATE_LABEL[k]}</option>)}
+                </select>
+                <label className="flex items-center gap-1 text-[10px] text-[var(--text-secondary)]"><input type="checkbox" checked={d.publicada} onChange={(e) => {
+                  if (!e.target.checked) { update(d.id, { publicada: false }); return; }
+                  setControlando(d.id); setChecks(CONTROL.map(() => false));
+                }} />La ve</label>
+                <button type="button" aria-label={`Borrar ${d.titulo}`} onClick={() => window.confirm(`¿Borrar la entrega "${d.titulo}"?`) && work.saveDeliveries(work.deliveries.filter((x) => x.id !== d.id))} className="text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
+              </div>
+              {controlando === d.id && (
+                <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.04] p-2 space-y-1">
+                  <p className="text-[11px] font-semibold text-[var(--text-primary)]">Antes de mostrarla</p>
+                  {CONTROL.map((c, i) => (
+                    <label key={c} className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={!!checks[i]} onChange={(e) => setChecks((x) => x.map((v, j) => (j === i ? e.target.checked : v)))} />{c}</label>
+                  ))}
+                  <div className="flex gap-2 pt-1">
+                    <button type="button" onClick={() => { update(d.id, { publicada: true }); setControlando(null); }} className="btn-solid-primary px-2.5 py-1 text-[11px]">{checks.every(Boolean) ? 'Mostrarla' : 'Mostrarla igual'}</button>
+                    <button type="button" onClick={() => setControlando(null)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(error || work.error) && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{error || work.error}</p>}
     </div>
   );
 }
@@ -1097,7 +1124,7 @@ function WhatsappField({ value, onSave }: { value: string; onSave: (raw: string)
   return (
     <div className="flex gap-1.5">
       <input className={input} inputMode="tel" value={v} placeholder="11 2345 6789" onChange={(e) => setV(e.target.value)} />
-      <button type="button" onClick={() => onSave(v).catch(() => undefined)} disabled={v === value} className="shrink-0 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 text-[11px] font-bold disabled:opacity-50">Guardar</button>
+      <button type="button" onClick={() => onSave(v).catch(() => undefined)} disabled={v === value} className="shrink-0 rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-2.5 text-[11px] font-bold disabled:opacity-50">Guardar</button>
     </div>
   );
 }
@@ -1128,32 +1155,32 @@ function StageTemplate({ project, hito, work, onMeeting, always }: { project: Pr
   };
 
   if (always && !open) {
-    return missing.length ? <button type="button" onClick={() => setOpen(true)} className="text-[11px] font-bold text-sky-300">+ Tareas sugeridas para la etapa {hito} ({missing.length})</button> : null;
+    return missing.length ? <button type="button" onClick={() => setOpen(true)} className="text-[11px] font-bold text-[var(--semantic-indigo)]">+ Tareas sugeridas para la etapa {hito} ({missing.length})</button> : null;
   }
 
   return (
     <section className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 space-y-2">
       <div>
-        <h3 className="text-xs font-bold text-zinc-100">Etapa {hito} · {PRESENCIA_HITOS[hito - 1]}: sugerencias</h3>
-        <p className="text-[11px] text-zinc-500">Elegí cuáles sumar. Las podés editar o borrar después.</p>
+        <h3 className="text-xs font-bold text-[var(--text-primary)]">Etapa {hito} · {PRESENCIA_HITOS[hito - 1]}: sugerencias</h3>
+        <p className="text-[11px] text-[var(--text-tertiary)]">Elegí cuáles sumar. Las podés editar o borrar después.</p>
       </div>
       {missing.length > 0 && (
         <ul className="space-y-1">
           {missing.map((t) => (
             <li key={t.titulo}>
-              <label className="flex items-start gap-2 text-xs text-zinc-200">
+              <label className="flex items-start gap-2 text-xs text-[var(--text-primary)]">
                 <input type="checkbox" className="mt-0.5" checked={picked.has(t.titulo)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(t.titulo); else n.delete(t.titulo); return n; })} />
-                <span>{t.titulo}{t.pideArchivos && <span className="text-zinc-500"> · pide archivos</span>}{t.detalle && <span className="block text-[11px] text-zinc-500">{t.detalle}</span>}</span>
+                <span>{t.titulo}{t.pideArchivos && <span className="text-[var(--text-tertiary)]"> · pide archivos</span>}{t.detalle && <span className="block text-[11px] text-[var(--text-tertiary)]">{t.detalle}</span>}</span>
               </label>
             </li>
           ))}
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-        {missing.length > 0 && <button type="button" onClick={() => add(true)} className="rounded-lg bg-sky-500/15 text-sky-300 px-2 py-1">Agregar y habilitar</button>}
-        {missing.length > 0 && <button type="button" onClick={() => add(false)} className="rounded-lg bg-zinc-800 text-zinc-300 px-2 py-1">Agregar ocultas</button>}
-        {reunion && <button type="button" onClick={() => onMeeting(reunion)} className="rounded-lg bg-emerald-500/15 text-emerald-300 px-2 py-1">Agendar {reunion.toLowerCase()}</button>}
-        <button type="button" onClick={always ? () => setOpen(false) : dismiss} className="ml-auto text-zinc-500 font-normal">{always ? 'Cerrar' : 'Ahora no'}</button>
+        {missing.length > 0 && <button type="button" onClick={() => add(true)} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1">Agregar y habilitar</button>}
+        {missing.length > 0 && <button type="button" onClick={() => add(false)} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">Agregar ocultas</button>}
+        {reunion && <button type="button" onClick={() => onMeeting(reunion)} className="rounded-lg bg-emerald-500/15 text-[var(--semantic-green)] px-2 py-1">Agendar {reunion.toLowerCase()}</button>}
+        <button type="button" onClick={always ? () => setOpen(false) : dismiss} className="ml-auto text-[var(--text-tertiary)] font-normal">{always ? 'Cerrar' : 'Ahora no'}</button>
       </div>
     </section>
   );
@@ -1179,27 +1206,27 @@ function AccessEditor({ items, onChange, startAdding, privados }: { items: Acces
           const fixed = normalizeLinkInput(a.url);
           const host = accessHost(fixed);
           return (
-            <li key={a.id} className={`group rounded-xl border p-2.5 transition ${issue ? 'border-amber-400/40 bg-amber-400/[0.04]' : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'}`}>
+            <li key={a.id} className={`group rounded-xl border p-2.5 transition ${issue ? 'border-amber-400/40 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-app)]/60 hover:border-[var(--border-strong)]'}`}>
               <div className="flex items-start gap-2.5">
-                <span className={`flex w-9 h-9 shrink-0 items-center justify-center rounded-lg ${issue ? 'bg-zinc-800 text-zinc-500' : 'bg-zinc-100 text-zinc-950'}`}>
+                <span className={`flex w-9 h-9 shrink-0 items-center justify-center rounded-lg ${issue ? 'bg-[var(--bg-surface-muted)] text-[var(--text-tertiary)]' : 'bg-[var(--solid-contrast-bg)] text-[var(--solid-contrast-text)]'}`}>
                   <AccessIcon nombre={a.nombre} url={fixed} />
                 </span>
                 <div className="flex-1 min-w-0 space-y-1">
-                  <input className="w-full bg-transparent text-xs font-semibold text-zinc-100 placeholder:text-zinc-600 outline-none" value={a.nombre} placeholder="Nombre (ej. Calendario de contenido)" aria-label="Nombre del acceso" onChange={(e) => set(a.id, { nombre: e.target.value })} />
-                  <input className="w-full bg-transparent text-[11px] text-zinc-400 placeholder:text-zinc-600 outline-none" value={a.url} placeholder="Pegá el link https://" aria-label={`Link de ${a.nombre || 'acceso'}`} onChange={(e) => set(a.id, { url: e.target.value })} />
-                  <p className={`text-[10px] ${issue ? 'text-amber-300' : 'text-zinc-500'}`}>{issue || (a.url.trim() ? `${host}${a.nombre.trim() ? '' : ` · se ve como «${defaultAccessName(fixed)}»`}` : 'Pegá el link: el ícono sale solo')}</p>
+                  <input className="w-full bg-transparent text-xs font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] outline-none" value={a.nombre} placeholder="Nombre (ej. Calendario de contenido)" aria-label="Nombre del acceso" onChange={(e) => set(a.id, { nombre: e.target.value })} />
+                  <input className="w-full bg-transparent text-[11px] text-[var(--text-secondary)] placeholder:text-[var(--text-tertiary)] outline-none" value={a.url} placeholder="Pegá el link https://" aria-label={`Link de ${a.nombre || 'acceso'}`} onChange={(e) => set(a.id, { url: e.target.value })} />
+                  <p className={`text-[10px] ${issue ? 'text-[var(--semantic-amber)]' : 'text-[var(--text-tertiary)]'}`}>{issue || (a.url.trim() ? `${host}${a.nombre.trim() ? '' : ` · se ve como «${defaultAccessName(fixed)}»`}` : 'Pegá el link: el ícono sale solo')}</p>
                 </div>
-                <div className="flex flex-col items-center gap-0.5 text-zinc-500">
-                  <button type="button" aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)} className="hover:text-zinc-200 disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
-                  <button type="button" aria-label="Bajar" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="hover:text-zinc-200 disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
-                  <button type="button" aria-label={`Borrar ${a.nombre || 'acceso'}`} onClick={() => onChange(items.filter((x) => x.id !== a.id))} className="hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
+                <div className="flex flex-col items-center gap-0.5 text-[var(--text-tertiary)]">
+                  <button type="button" aria-label="Subir" disabled={i === 0} onClick={() => move(i, -1)} className="hover:text-[var(--text-primary)] disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
+                  <button type="button" aria-label="Bajar" disabled={i === items.length - 1} onClick={() => move(i, 1)} className="hover:text-[var(--text-primary)] disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
+                  <button type="button" aria-label={`Borrar ${a.nombre || 'acceso'}`} onClick={() => onChange(items.filter((x) => x.id !== a.id))} className="hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             </li>
           );
         })}
       </ul>
-      <button type="button" onClick={() => onChange([...items, { id: newItemId(), nombre: '', url: '' }])} className="rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-2.5 py-1 text-[11px] font-bold">+ Agregar acceso</button>
+      <button type="button" onClick={() => onChange([...items, { id: newItemId(), nombre: '', url: '' }])} className="rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-2.5 py-1 text-[11px] font-bold">+ Agregar acceso</button>
     </div>
   );
 }
@@ -1207,10 +1234,10 @@ function AccessEditor({ items, onChange, startAdding, privados }: { items: Acces
 /** Estado del alta en una línea: Esperando formulario → Respondió → Carpetas listas */
 function AltaStatus({ pedido, carpeta }: { pedido: PafPedidoAlta | null; carpeta?: string }) {
   if (!pedido?.enlaceFormulario) {
-    return <p className="text-[11px] text-zinc-500">Alta: todavía sin link de Tally (Ajustes → Alta del estudio).</p>;
+    return <p className="text-[11px] text-[var(--text-tertiary)]">Alta: todavía sin link de Tally (Ajustes → Alta del estudio).</p>;
   }
   const fallo = pedido.estado === 'error' ? pedido.error : pedido.alta?.error;
-  if (fallo) return <p role="alert" className="text-[11px] text-rose-300">Alta con error: {fallo}</p>;
+  if (fallo) return <p role="alert" className="text-[11px] text-[var(--semantic-red)]">Alta con error: {fallo}</p>;
   const respondio = !!pedido.alta?.fechaRespuesta;
   const carpetas = !!(pedido.alta?.carpetaCompartida || carpeta);
   const steps = [
@@ -1220,11 +1247,11 @@ function AltaStatus({ pedido, carpeta }: { pedido: PafPedidoAlta | null; carpeta
   ];
   return (
     <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]" aria-label="Estado del alta">
-      <span className="text-zinc-500">Alta</span>
+      <span className="text-[var(--text-tertiary)]">Alta</span>
       {steps.map((st, i) => (
-        <li key={st.label} className={`inline-flex items-center gap-1.5 ${st.current ? 'text-zinc-100 font-semibold' : st.done ? 'text-zinc-400' : 'text-zinc-600'}`}>
-          {i > 0 && <span aria-hidden className="text-zinc-700">→</span>}
-          <span className={`w-1.5 h-1.5 rounded-full ${st.done ? 'bg-emerald-500' : 'bg-zinc-700'}`} aria-hidden />{st.label}
+        <li key={st.label} className={`inline-flex items-center gap-1.5 ${st.current ? 'text-[var(--text-primary)] font-semibold' : st.done ? 'text-[var(--text-secondary)]' : 'text-[var(--text-tertiary)]'}`}>
+          {i > 0 && <span aria-hidden className="text-[var(--text-tertiary)]">→</span>}
+          <span className={`w-1.5 h-1.5 rounded-full ${st.done ? 'bg-emerald-500' : 'bg-[var(--bg-surface-elevated)]'}`} aria-hidden />{st.label}
         </li>
       ))}
     </ol>
@@ -1261,18 +1288,18 @@ function AvisarleMenu({ project, published, phone }: { project: Project; publish
   };
   return (
     <span className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 text-xs font-bold">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-3 py-1.5 text-xs font-bold">
         <MessageCircle className="w-3.5 h-3.5" /> Avisarle
       </button>
       {open && (
         <>
           <span className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
-          <span className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-zinc-700 bg-zinc-900 p-1 shadow-2xl">
+          <span className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-2xl">
             {MENSAJES.filter((m) => (m.id !== 'hoyAcordamos' || ultimo) && (m.id !== 'recordatorio' || pendientes.length)).map((m) => (
               <a key={m.id} href={`https://wa.me/${phone}?text=${encodeURIComponent(texto(m.id))}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
-                className="block rounded-lg px-2.5 py-2 text-xs text-zinc-200 hover:bg-zinc-800">{m.label}</a>
+                className="block rounded-lg px-2.5 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">{m.label}</a>
             ))}
-            <span className="block px-2.5 py-1.5 text-[10px] text-zinc-500">Se abre WhatsApp con el texto: completá lo que está entre [corchetes] y mandalo vos.</span>
+            <span className="block px-2.5 py-1.5 text-[10px] text-[var(--text-tertiary)]">Se abre WhatsApp con el texto: completá lo que está entre [corchetes] y mandalo vos.</span>
           </span>
         </>
       )}

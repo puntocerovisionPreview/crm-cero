@@ -146,7 +146,22 @@ export const PafPortalView: React.FC = () => {
   useEffect(() => {
     setPortals(null); setPreview(undefined); setError(''); setSelected(0);
     if (!user?.email || !user.emailVerified) return;
-    if (previewId && isAllowedUser(user)) return subscribePafPortal(previewId, setPreview);
+    if (previewId && isAllowedUser(user)) {
+      // Al abrir la pestaña, la primera lectura puede salir antes que la sesión: se reintenta antes de decir "no está publicado"
+      let parar = () => {};
+      let intentos = 0;
+      let vivo = true;
+      const escuchar = () => {
+        parar = subscribePafPortal(previewId, setPreview, () => {
+          parar();
+          if (!vivo) return;
+          if (++intentos > 3) { setPreview(null); return; }
+          setTimeout(() => vivo && escuchar(), 800 * intentos);
+        });
+      };
+      escuchar();
+      return () => { vivo = false; parar(); };
+    }
     return subscribeMyPafPortals(user.email, setPortals, () => setError('No pudimos cargar tu portal. Revisá tu conexión y volvé a intentar.'));
   }, [user]);
 
@@ -400,7 +415,10 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const carpetaPendiente = (id: MaterialKey) => tareas.some((t) => t.estado === 'habilitada' && !avisada(t) && t.pideArchivos && (t.carpeta || 'proyectos') === id);
   const enRecorrido = mostrarAvance && !!HITOS[hito - 1];
   const enMarcha = ver.enMarcha ? p.enMarcha || [] : [];
-  const delNuestro = nuestras.length > 0 || enMarcha.length > 0 || conReunion;
+  // Lo que le mandamos en las últimas 2 semanas (y ya no espera nada de él): que lo vea apenas entra
+  const hace14 = (() => { const d = new Date(`${taskProps.today}T12:00:00`); d.setDate(d.getDate() - 14); return d.toISOString().slice(0, 10); })();
+  const recientes = cerradas.flatMap((c) => c.entregas).filter((d) => d.fecha && d.fecha >= hace14).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 3);
+  const delNuestro = nuestras.length > 0 || enMarcha.length > 0 || conReunion || recientes.length > 0;
   // Accesos del Inicio: bienvenida, su carpeta y hasta 2 accesos más
   const accesosInicio: AccesoInicio[] = [
     ...(tieneBienvenida ? [{ key: 'bienvenida', titulo: 'Tu bienvenida', sub: 'Cómo vamos a trabajar', color: '#F5B942', icon: BookOpen, onClick: abrirBienvenida }] : []),
@@ -548,6 +566,12 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                           </li>
                         ))}
                       </ul>
+                    )}
+                    {recientes.length > 0 && (
+                      <div className="rounded-[24px] border border-[#E6E1D8] bg-white px-5 py-1">
+                        <p className="pt-4 text-[11px] font-semibold uppercase tracking-[.16em] text-[var(--text-tertiary)]">Te mandamos</p>
+                        <div className="divide-y divide-[#EFEAE2]">{recientes.map((d) => <DeliveryRow key={d.id} d={d} nuevo={isNew(`e:${d.id}`)} />)}</div>
+                      </div>
                     )}
                     {conReunion && <div className="overflow-hidden rounded-[24px] bg-[#ECE7DF]"><ReunionBlock reunion={p.proximaReunion} porConfirmar={p.reunionPorConfirmar} acuerdo={p.reunionesAcuerdo} link={p.linkReunion} estudio={p.estudio} whatsapp={whatsapp} /></div>}
                   </section>

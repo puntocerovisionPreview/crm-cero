@@ -116,3 +116,16 @@ describe('Habilitar desde la Biblioteca', () => {
     expect(clientesConRecurso(projects, { id: 'r1', url: '' })).toEqual(['Adrede', 'Remodelante']);
   });
 });
+
+describe('Lo habilitado desde la Biblioteca no mueve el camino', () => {
+  it('una tarea con recursoId no vuelve atrás el paso del Excel', () => {
+    const p = {
+      pafAlcance: [], pafDrive: { carpeta: 'x' }, pafResumenes: [{}],
+      pafTareas: [
+        { id: 'a', titulo: 'Excel', estado: 'enviada', tema: 'cliente_ideal' },
+        { id: 'b', titulo: 'Competidores', estado: 'habilitada', tema: 'cliente_ideal', recursoId: 'r1' },
+      ],
+    } as never;
+    expect(pasoAhora(p)?.id).toBe('kit');
+  });
+});

@@ -39,3 +39,11 @@ describe('Tipo de recurso por el link', () => {
     expect(tipoDeRecurso({ url: 'https://ejemplo.com', titulo: 'Web' })).toBe('Link');
   });
 });
+
+describe('Biblioteca: lo interno no va al cliente', () => {
+  it('reconoce guías internas', async () => {
+    const { esInterno } = await import('../src/biblioteca/model');
+    expect(esInterno({ titulo: 'Guía interna: carga y prueba de Meta Business Agent' })).toBe(true);
+    expect(esInterno({ titulo: 'Excel de cliente ideal', descripcion: 'Modelo de la carpeta del cliente.' })).toBe(false);
+  });
+});

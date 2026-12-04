@@ -9,6 +9,7 @@ import {
 import { loadBiblioteca } from '../biblioteca/store';
 import type { Recurso } from '../biblioteca/model';
 import { republishIfPublished } from '../portal/store';
+import { PRESENCIA_HITOS } from '../portal/model';
 import { conHistorial } from '../portal/historial';
 
 export const COLOR_ETAPA: Record<LetraEtapa, string> = { P: '#FF8A3D', A: '#8B7CF6', F: '#3DD68C' };
@@ -108,7 +109,7 @@ export const PafCamino: React.FC<{
       <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className={`relative overflow-hidden rounded-[26px] p-5 sm:p-6 ${heroClase}`}>
           <svg width="260" height="260" viewBox="0 0 100 100" aria-hidden className="pointer-events-none absolute -right-12 -top-14 opacity-[0.16]"><path d="M10 50h70M60 25l25 25-25 25" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em]">{ahora ? `Ahora · paso ${ahora.n}` : 'El camino'}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em]">{ahora ? `Ahora · paso ${ahora.n} de ${PASOS_CAMINO.length}` : 'El camino'}{hitoPortal && PRESENCIA_HITOS[hitoPortal - 1] ? <span className="font-semibold normal-case tracking-normal opacity-75"> · En su portal: {hitoPortal} de {PRESENCIA_HITOS.length}, {PRESENCIA_HITOS[hitoPortal - 1]}</span> : null}</p>
           <p className="mt-2 font-display text-[34px] font-bold leading-none tracking-[-0.03em] sm:text-[40px]">{ahora ? ahora.titulo : 'Todo hecho'}</p>
           <p className="mt-3 max-w-[480px] text-[15px] font-medium">{ahora ? situacion(project, ahora) : 'No queda ningún paso en "Después". Podés reabrir cualquiera.'}</p>
           {ahora && (

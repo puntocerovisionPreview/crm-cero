@@ -6,7 +6,7 @@ import { useGoogleCalendarBrowser } from '../utils/googleCalendarBrowser';
 import { getTodayString } from '../utils/storage';
 import { hapticFeedback } from '../utils/haptics';
 
-const field = 'rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600';
+const field = 'rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]';
 const input = `w-full ${field}`;
 
 /** Correos del cliente para invitarlo: los que entran a su portal o, si no hay, el de la ficha */
@@ -114,20 +114,20 @@ export const PafReunionCard: React.FC<{
   };
 
   return (
-    <div className="space-y-2.5 pt-3 border-t border-zinc-800">
+    <div className="space-y-2.5 pt-3 border-t border-[var(--border-subtle)]">
       <div className="flex items-center gap-2">
-        <CalendarPlus className="w-3.5 h-3.5 text-emerald-400" />
-        <h3 className="text-xs font-bold text-zinc-100 flex-1">Agendar reunión</h3>
-        {(calendarSync !== null || browserCal.connected) && <span className="text-[10px] text-zinc-500">{effectiveSync ? 'Calendar sincronizado' : 'Se abre Google Calendar'}</span>}
+        <CalendarPlus className="w-3.5 h-3.5 text-[var(--semantic-green)]" />
+        <h3 className="text-xs font-bold text-[var(--text-primary)] flex-1">Agendar reunión</h3>
+        {(calendarSync !== null || browserCal.connected) && <span className="text-[10px] text-[var(--text-tertiary)]">{effectiveSync ? 'Calendar sincronizado' : 'Se abre Google Calendar'}</span>}
       </div>
 
       {!hideUpcoming && upcoming.length > 0 && (
         <ul className="space-y-1">
           {upcoming.map((m) => (
-            <li key={m.id} className="flex items-center gap-2 text-[11px] text-zinc-300">
+            <li key={m.id} className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
               <span className="flex-1 min-w-0 truncate">{m.date}{m.time ? ` · ${m.time}` : ''} · {m.title}</span>
               {!effectiveSync && !m.googleEventId && (
-                <a href={googleCalendarLink(m)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sky-300 font-bold">Calendar <ExternalLink className="w-3 h-3" /></a>
+                <a href={googleCalendarLink(m)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[var(--semantic-indigo)] font-bold">Calendar <ExternalLink className="w-3 h-3" /></a>
               )}
             </li>
           ))}
@@ -137,7 +137,7 @@ export const PafReunionCard: React.FC<{
       <div className="flex flex-wrap gap-1.5" aria-label="Tipo de reunión">
         {MEETING_TYPES.map((t) => (
           <button key={t.label} type="button" onClick={() => setForm((f) => ({ ...f, title: `${t.label} · ${project.clientName}`, durationHours: t.horas }))}
-            className={`rounded-full border px-2.5 py-1 text-[11px] ${form.title.startsWith(t.label) ? 'border-zinc-100 bg-zinc-100 text-zinc-950' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}>{t.label}</button>
+            className={`rounded-full border px-2.5 py-1 text-[11px] ${form.title.startsWith(t.label) ? 'border-zinc-100 bg-[var(--solid-contrast-bg)] text-[var(--solid-contrast-text)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'}`}>{t.label}</button>
         ))}
       </div>
       <input ref={titleRef} className={input} value={form.title} aria-label="Título" onChange={(e) => setForm({ ...form, title: e.target.value })} />
@@ -151,18 +151,18 @@ export const PafReunionCard: React.FC<{
       <input className={input} value={form.objetivo} placeholder="Objetivo (lo ve el cliente). Ej: revisar la propuesta de mensaje" onChange={(e) => setForm({ ...form, objetivo: e.target.value })} />
       <input className={input} value={form.preparar} placeholder="Qué traer o pensar (lo ve el cliente). Ej: 3 proyectos que te representen" onChange={(e) => setForm({ ...form, preparar: e.target.value })} />
       <input className={input} value={form.notes} placeholder="Notas para vos (no las ve el cliente)" onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-      <label className="flex items-center gap-2 text-[11px] text-zinc-400"><input type="checkbox" checked={form.conCM} onChange={(e) => setForm({ ...form, conCM: e.target.checked })} />Se suma la community manager</label>
+      <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={form.conCM} onChange={(e) => setForm({ ...form, conCM: e.target.checked })} />Se suma la community manager</label>
       {clientEmails.length > 0 ? (
-        <label className="flex items-start gap-2 rounded-lg border border-zinc-800 p-2 text-[11px] text-zinc-300">
+        <label className="flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] p-2 text-[11px] text-[var(--text-secondary)]">
           <input type="checkbox" className="mt-0.5" checked={invitar} onChange={(e) => setInvitar(e.target.checked)} />
-          <span>Invitar al cliente: Google le manda la invitación desde tu Gmail a <span className="text-zinc-100">{clientEmails.join(', ')}</span>, y le avisa si la movés o la cancelás.</span>
+          <span>Invitar al cliente: Google le manda la invitación desde tu Gmail a <span className="text-[var(--text-primary)]">{clientEmails.join(', ')}</span>, y le avisa si la movés o la cancelás.</span>
         </label>
-      ) : <p className="text-[11px] text-zinc-500">Para invitar al cliente, cargá su correo en Ajustes → Quién puede entrar.</p>}
-      <button type="button" onClick={schedule} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 text-zinc-950 px-3 py-1.5 text-xs font-bold">
+      ) : <p className="text-[11px] text-[var(--text-tertiary)]">Para invitar al cliente, cargá su correo en Ajustes → Quién puede entrar.</p>}
+      <button type="button" onClick={schedule} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 text-zinc-900 px-3 py-1.5 text-xs font-bold">
         <CalendarPlus className="w-3.5 h-3.5" /> Agendar
       </button>
-      {onCancel && <button type="button" onClick={onCancel} className="ml-2 text-[11px] text-zinc-400 hover:text-zinc-200">Cancelar</button>}
-      {notice && <p role="status" className="text-[11px] text-emerald-300">{notice}</p>}
+      {onCancel && <button type="button" onClick={onCancel} className="ml-2 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Cancelar</button>}
+      {notice && <p role="status" className="text-[11px] text-[var(--semantic-green)]">{notice}</p>}
     </div>
   );
 };

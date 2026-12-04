@@ -91,8 +91,10 @@ function estadoSupuesto(p: ProyectoCamino, paso: PasoCamino): Exclude<EstadoPaso
   if (paso.id === 'onboarding') return (p.pafResumenes || []).length > 0 || temaCompleto(p, 'arranque') ? 'hecho' : 'despues';
   // El Kit cierra el tema de cliente ideal; el paso del Excel se da por hecho cuando ya no hay tareas suyas abiertas
   if (paso.id === 'cliente_ideal') {
-    const abiertas = (p.pafTareas || []).some((t) => t.tema === 'cliente_ideal' && t.estado === 'habilitada');
-    const enviadas = (p.pafTareas || []).some((t) => t.tema === 'cliente_ideal' && (t.estado === 'enviada' || t.estado === 'aprobada'));
+    // Lo que se habilitó desde la Biblioteca (recursoId) no mueve el camino: solo cuentan las tareas del tema
+    const delTema = (p.pafTareas || []).filter((t) => t.tema === 'cliente_ideal' && !t.recursoId);
+    const abiertas = delTema.some((t) => t.estado === 'habilitada');
+    const enviadas = delTema.some((t) => t.estado === 'enviada' || t.estado === 'aprobada');
     return temaCompleto(p, 'cliente_ideal') || (enviadas && !abiertas) ? 'hecho' : 'despues';
   }
   return temaCompleto(p, paso.tema) ? 'hecho' : 'despues';

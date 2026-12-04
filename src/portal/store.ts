@@ -54,11 +54,16 @@ export async function unpublishPafPortal(clienteId: string): Promise<void> {
 }
 
 /** Para la ficha (Juan): si el portal está publicado y cuándo se actualizó */
-export function subscribePafPortal(clienteId: string, onChanged: (p: PafPortalDoc | null) => void) {
+export function subscribePafPortal(clienteId: string, onChanged: (p: PafPortalDoc | null) => void, onError?: (err: Error) => void) {
   return onSnapshot(
     doc(db, PAF_PORTAL_COLLECTION, clienteId),
-    (snap) => onChanged(snap.exists() ? (snap.data() as PafPortalDoc) : null),
-    () => onChanged(null)
+    (snap) => {
+      // Un "no existe" que sale del caché no es la respuesta real: se espera la del servidor
+      const desdeCache = snap.metadata.fromCache;
+      if (!snap.exists() && desdeCache) return;
+      onChanged(snap.exists() ? (snap.data() as PafPortalDoc) : null);
+    },
+    (err) => (onError ? onError(err) : onChanged(null))
   );
 }
 

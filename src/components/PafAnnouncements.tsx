@@ -16,7 +16,7 @@ const ANNOUNCEMENT_TEMPLATES = [
   { titulo: 'Cerramos etapa', texto: '¡Cerramos esta etapa! Gracias por el trabajo. En la próxima reunión arrancamos con lo que sigue.' },
 ];
 
-const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600';
+const input = 'w-full rounded-lg bg-[var(--bg-app)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]';
 
 /**
  * Anuncios para el estudio: texto corto (obligatorio), título y link opcionales, y fijar arriba.
@@ -72,26 +72,26 @@ export const PafAnnouncements: React.FC<{
   return (
     <section className="space-y-2">
       {!bare && <div>
-        <h3 className="text-xs font-bold text-zinc-100">Anuncios</h3>
-        <p className="text-[11px] text-zinc-500">Lo primero que ve el cliente.</p>
+        <h3 className="text-xs font-bold text-[var(--text-primary)]">Anuncios</h3>
+        <p className="text-[11px] text-[var(--text-tertiary)]">Lo primero que ve el cliente.</p>
       </div>}
 
       {items.length > 0 && (
         <ul className="space-y-1.5">
           {items.map((a) => (
-            <li key={a.id} className={`rounded-lg border p-2 text-xs space-y-1 ${a.publicado ? 'border-zinc-800' : 'border-dashed border-zinc-700'}`}>
+            <li key={a.id} className={`rounded-lg border p-2 text-xs space-y-1 ${a.publicado ? 'border-[var(--border-subtle)]' : 'border-dashed border-[var(--border-strong)]'}`}>
               <div className="flex items-start gap-2">
-                <span className="flex-1 min-w-0 text-zinc-100">
+                <span className="flex-1 min-w-0 text-[var(--text-primary)]">
                   {a.titulo && <span className="block font-semibold">{a.titulo}</span>}
-                  <span className="block text-zinc-300 whitespace-pre-line">{a.texto}</span>
-                  {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-sky-300">{embedUrl(a.link) ? <>Video (se ve en el portal) <PlayCircle className="w-3 h-3" /></> : <>Link <ExternalLink className="w-3 h-3" /></>}</a>}
+                  <span className="block text-[var(--text-secondary)] whitespace-pre-line">{a.texto}</span>
+                  {a.link && <a href={a.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-[var(--semantic-indigo)]">{embedUrl(a.link) ? <>Video (se ve en el portal) <PlayCircle className="w-3 h-3" /></> : <>Link <ExternalLink className="w-3 h-3" /></>}</a>}
                 </span>
-                <span className="shrink-0 text-[10px] text-zinc-500">{a.publicado ? 'Publicado' : 'Sin publicar'}</span>
+                <span className="shrink-0 text-[10px] text-[var(--text-tertiary)]">{a.publicado ? 'Publicado' : 'Sin publicar'}</span>
               </div>
               <div className="flex items-center gap-2 text-[11px] font-bold">
-                <button type="button" onClick={() => update(a.id, { publicado: !a.publicado })} className="rounded-lg bg-zinc-800 text-zinc-300 px-2 py-1">{a.publicado ? 'Ocultar' : 'Publicar'}</button>
-                <button type="button" onClick={() => update(a.id, { fijado: !a.fijado })} className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 ${a.fijado ? 'bg-amber-400/15 text-amber-300' : 'bg-zinc-800 text-zinc-300'}`}><Pin className="w-3 h-3" />{a.fijado ? 'Fijado' : 'Fijar'}</button>
-                <button type="button" aria-label="Borrar anuncio" onClick={() => window.confirm('¿Borrar este anuncio?') && save((project.pafAnuncios || []).filter((x) => x.id !== a.id))} className="ml-auto text-zinc-500 hover:text-rose-300"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => update(a.id, { publicado: !a.publicado })} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">{a.publicado ? 'Ocultar' : 'Publicar'}</button>
+                <button type="button" onClick={() => update(a.id, { fijado: !a.fijado })} className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 ${a.fijado ? 'bg-amber-400/15 text-[var(--semantic-amber)]' : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'}`}><Pin className="w-3 h-3" />{a.fijado ? 'Fijado' : 'Fijar'}</button>
+                <button type="button" aria-label="Borrar anuncio" onClick={() => window.confirm('¿Borrar este anuncio?') && save((project.pafAnuncios || []).filter((x) => x.id !== a.id))} className="ml-auto text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             </li>
           ))}
@@ -101,20 +101,20 @@ export const PafAnnouncements: React.FC<{
       {showForm && <div className="space-y-1.5">
         <div className="flex flex-wrap gap-1.5" aria-label="Plantillas">
           {ANNOUNCEMENT_TEMPLATES.map((t) => (
-            <button key={t.titulo} type="button" onClick={() => setF({ ...f, titulo: t.titulo, texto: t.texto })} className="rounded-full border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-zinc-500">{t.titulo}</button>
+            <button key={t.titulo} type="button" onClick={() => setF({ ...f, titulo: t.titulo, texto: t.texto })} className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:border-[var(--border-strong)]">{t.titulo}</button>
           ))}
-          <button type="button" onClick={verBiblioteca} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${abrirBiblio ? 'border-sky-400 text-sky-300' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}><BookOpen className="w-3 h-3" />De la Biblioteca</button>
+          <button type="button" onClick={verBiblioteca} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${abrirBiblio ? 'border-sky-400 text-[var(--semantic-indigo)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'}`}><BookOpen className="w-3 h-3" />De la Biblioteca</button>
         </div>
         {abrirBiblio && (
-          <div className="rounded-lg border border-zinc-800 p-2 space-y-1.5" aria-label="Elegir de la Biblioteca">
-            {biblio === null && <p className="text-[11px] text-zinc-500">Cargando…</p>}
-            {biblio && biblio.length === 0 && <p className="text-[11px] text-zinc-500">La Biblioteca está vacía. Cargá recursos en Biblioteca (menú Clientes).</p>}
+          <div className="rounded-lg border border-[var(--border-subtle)] p-2 space-y-1.5" aria-label="Elegir de la Biblioteca">
+            {biblio === null && <p className="text-[11px] text-[var(--text-tertiary)]">Cargando…</p>}
+            {biblio && biblio.length === 0 && <p className="text-[11px] text-[var(--text-tertiary)]">La Biblioteca está vacía. Cargá recursos en Biblioteca (menú Clientes).</p>}
             {[{ titulo: 'Para esta etapa', lista: deEstaEtapa }, { titulo: 'Otros', lista: resto }].filter((g) => g.lista.length).map((g) => (
               <div key={g.titulo}>
-                <p className="text-[10px] uppercase tracking-wide text-zinc-500">{g.titulo}</p>
+                <p className="text-[10px] uppercase tracking-wide text-[var(--text-tertiary)]">{g.titulo}</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {g.lista.slice(0, 12).map((r) => (
-                    <button key={r.id} type="button" onClick={() => usarRecurso(r)} className="rounded-full border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-sky-400">{r.titulo}{r.estado === 'borrador' ? ' (borrador)' : ''}</button>
+                    <button key={r.id} type="button" onClick={() => usarRecurso(r)} className="rounded-full border border-[var(--border-strong)] px-2.5 py-1 text-[11px] text-[var(--text-primary)] hover:border-sky-400">{r.titulo}{r.estado === 'borrador' ? ' (borrador)' : ''}</button>
                   ))}
                 </div>
               </div>
@@ -128,11 +128,11 @@ export const PafAnnouncements: React.FC<{
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={() => add(true)} className="btn-solid-primary px-3 py-1.5 text-xs">Publicar anuncio</button>
-          <label className="flex items-center gap-1 text-[11px] text-zinc-400"><input type="checkbox" checked={f.fijado} onChange={(e) => setF({ ...f, fijado: e.target.checked })} />Fijar arriba</label>
-          <button type="button" onClick={() => add(false)} className="ml-auto text-[11px] text-zinc-500 hover:text-zinc-300">Guardar sin publicar</button>
+          <label className="flex items-center gap-1 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={f.fijado} onChange={(e) => setF({ ...f, fijado: e.target.checked })} />Fijar arriba</label>
+          <button type="button" onClick={() => add(false)} className="ml-auto text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]">Guardar sin publicar</button>
         </div>
       </div>}
-      {error && <p role="alert" className="text-[11px] text-rose-300">{error}</p>}
+      {error && <p role="alert" className="text-[11px] text-[var(--semantic-red)]">{error}</p>}
     </section>
   );
 };

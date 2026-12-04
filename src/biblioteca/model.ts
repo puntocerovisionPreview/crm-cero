@@ -45,6 +45,9 @@ export interface FiltroBiblioteca {
 }
 
 /** Filtra y ordena: probados primero, después los más nuevos */
+/** Lo interno de .CERO (guías nuestras): nunca se ofrece para el portal del cliente */
+export const esInterno = (r: Pick<Recurso, 'titulo' | 'descripcion'>) => /(^|[^a-záéíóúñ])intern[oa]s?([^a-záéíóúñ]|$)/i.test(`${r.titulo} ${r.descripcion || ''}`);
+
 export function filtrarRecursos(items: Recurso[], f: FiltroBiblioteca = {}): Recurso[] {
   const q = (f.texto || '').trim().toLowerCase();
   return items
