@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  ArrowRight, ArrowUpRight, BookOpen, Building2, CalendarDays, CalendarPlus, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Folder, Sparkles, Users, Home, LayoutList, ListChecks, Loader2, MessageCircle, Paperclip, TrendingUp, Upload, Video,
+  ArrowRight, ArrowUpRight, BookOpen, Building2, CalendarDays, CalendarPlus, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, Sparkles, Users, Home, LayoutList, ListChecks, Loader2, MessageCircle, Paperclip, TrendingUp, Upload, Video,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { EmptyState, SegmentedControl } from '../ui';
@@ -219,7 +219,7 @@ export function PortalPreviewScreen({ portal }: { portal: PafPortalDoc }) {
 
 /** Estética aprobada de .CERO: fondo claro, tarjetas blancas, grafito y naranja (el color del estudio lo reemplaza si tiene) */
 const CERO_BRAND = {
-  '--bg-app': '#F5F6F8',
+  '--bg-app': '#F6F3EE',
   '--bg-surface': '#FFFFFF',
   '--text-primary': '#191B20',
   '--solid-contrast-bg': '#191B20',
@@ -228,11 +228,23 @@ const CERO_BRAND = {
   '--marca-text': '#FFFFFF',
 } as const;
 
-function Shell({ children, right, marca, embedded }: { children: React.ReactNode; right?: React.ReactNode; marca?: string | null; embedded?: boolean }) {
+function Shell({ children, right, marca, embedded, logo, estudio, nav }: { children: React.ReactNode; right?: React.ReactNode; marca?: string | null; embedded?: boolean; logo?: string | null; estudio?: string; nav?: React.ReactNode }) {
   return (
     <div className={`light ${embedded ? 'min-h-full' : 'min-h-screen'} bg-[var(--bg-app)] text-[var(--text-primary)]`} style={{ ...CERO_BRAND, '--marca': marca || CERO_BRAND['--marca'] } as React.CSSProperties}>
-      <div className="mx-auto max-w-3xl px-4 sm:px-8 pb-16">
-        <div className="flex items-center justify-between gap-3 py-5 sm:py-7"><BrandLogo size="sm" />{right}</div>
+      <div className={`mx-auto ${embedded ? 'max-w-3xl' : 'max-w-6xl'} px-4 sm:px-8 pb-16`}>
+        {/* Barra: el logo del estudio, "con .CERO" y las pestañas (en la compu) */}
+        <div className="flex items-center justify-between gap-3 py-5 sm:py-7">
+          {logo || estudio ? (
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-[#191B20] text-[#F6F3EE]">
+                {logo ? <img src={logo} alt={`Logo de ${estudio}`} className="h-full w-full bg-white object-contain p-1.5" /> : <span className="font-serif text-[26px] leading-none">{(estudio || '?').charAt(0).toUpperCase()}</span>}
+              </span>
+              <span className="text-[13px] text-[var(--text-secondary)]">con <b className="font-semibold text-[var(--text-primary)]">.CERO</b></span>
+            </span>
+          ) : <BrandLogo size="sm" />}
+          {nav && <div className={embedded ? 'hidden' : 'hidden sm:block'}>{nav}</div>}
+          {right}
+        </div>
         {children}
       </div>
     </div>
@@ -387,15 +399,24 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   // Qué carpeta de Materiales le toca llenar ahora (por las tareas que pide archivos)
   const carpetaPendiente = (id: MaterialKey) => tareas.some((t) => t.estado === 'habilitada' && !avisada(t) && t.pideArchivos && (t.carpeta || 'proyectos') === id);
   const enRecorrido = mostrarAvance && !!HITOS[hito - 1];
+  const enMarcha = ver.enMarcha ? p.enMarcha || [] : [];
+  const delNuestro = nuestras.length > 0 || enMarcha.length > 0 || conReunion;
+  // Accesos del Inicio: bienvenida, su carpeta y hasta 2 accesos más
+  const accesosInicio: AccesoInicio[] = [
+    ...(tieneBienvenida ? [{ key: 'bienvenida', titulo: 'Tu bienvenida', sub: 'Cómo vamos a trabajar', color: '#F5B942', icon: BookOpen, onClick: abrirBienvenida }] : []),
+    ...(carpetaUrl ? [{ key: 'carpeta', titulo: 'Tu carpeta', sub: 'Todo lo tuyo en Drive', color: '#ECE7DF', icon: FolderOpen, url: carpetaUrl }] : []),
+    ...(ver.accesos ? accesos.filter((x) => x.url !== carpetaUrl).slice(0, 2).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: i ? '#9FD0FF' : '#3DD68C', url: x.url, nombre: x.nombre })) : []),
+  ];
 
   return (
-    <Shell right={readOnly ? undefined : account} marca={p.marca} embedded={embedded}>
+    <Shell right={readOnly ? undefined : account} marca={p.marca} embedded={embedded} logo={p.logo} estudio={p.estudio}
+      nav={tabs.length > 1 ? <TopTabs tabs={tabs} tab={leyendo ? 'inicio' : tab} onChange={irA} /> : undefined}>
       {readOnly && !embedded && <p className="mb-6 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-4 py-2 text-xs text-[var(--text-secondary)]">Vista previa: así ve {p.estudio} su portal ahora. Es solo lectura: los botones no hacen nada.</p>}
       {demo && <p className="mb-6 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-4 py-2 text-xs text-[var(--text-secondary)]">Vista de ejemplo, solo en tu compu: así lo ve un estudio. Los datos son inventados.</p>}
 
       {showWelcome && <GuiaInicial onClose={closeWelcome} estudio={p.estudio} pendientes={tuyas.length} reunion={ver.reuniones ? p.proximaReunion : undefined} carpeta={carpetaUrl} bienvenida={p.bienvenida} hasWhatsapp={!!whatsapp} />}
 
-      <main className={`animate-in fade-in duration-200 ${tabs.length > 1 ? 'pb-24 sm:pb-20' : ''}`} key={leyendo ? 'bienvenida' : tab}>
+      <main className={`animate-in fade-in duration-200 ${tabs.length > 1 ? (embedded ? 'pb-24' : 'pb-24 sm:pb-0') : ''}`} key={leyendo ? 'bienvenida' : tab}>
         {/* La bienvenida que escribió Juan, para leer adentro del portal */}
         {leyendo && (
           <article className="space-y-5 pt-1">
@@ -419,19 +440,10 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
           <div className="space-y-5 sm:space-y-6">
             {/* Saludo: logo del estudio, la semana en una frase y lo que le toca */}
             <header className="pt-1 sm:pt-2">
-              <div className="flex items-center gap-4 sm:gap-5">
-                {p.logo && (
-                  <span className="flex w-14 h-14 sm:w-20 sm:h-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-white p-2 shadow-sm">
-                    <img src={p.logo} alt={`Logo de ${p.estudio}`} className="max-w-full max-h-full object-contain" />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <p className="text-xs text-[var(--text-tertiary)] first-letter:uppercase">{new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                  <h1 className="mt-1 text-3xl sm:text-5xl font-light tracking-tight leading-[1.1] text-[var(--text-primary)] break-words">{saludoDelMomento()}, {p.estudio}.</h1>
-                </div>
-              </div>
-              <p className="mt-4 max-w-2xl text-lg sm:text-2xl font-light leading-snug tracking-tight text-[var(--text-primary)]">
-                {tuyas.length ? <>De tu lado hay <span className="font-medium">{tuyas.length === 1 ? 'una sola cosa' : `${tuyas.length} cosas`}</span></> : <>De tu lado no hay nada por ahora</>}
+              <p className="text-[13px] text-[var(--text-secondary)]">{new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+              <h1 className={`mt-2 font-serif font-normal leading-none tracking-[-0.01em] text-[var(--text-primary)] break-words ${embedded ? 'text-[34px]' : 'text-[40px] sm:text-6xl lg:text-[72px]'}`}>{saludoDelMomento()}, {p.estudio}.</h1>
+              <p className={`mt-3 max-w-3xl font-light leading-snug text-[var(--text-primary)] ${embedded ? 'text-lg' : 'text-lg sm:text-[22px]'}`}>
+                {tuyas.length ? <>De tu lado hay <span className="font-semibold">{tuyas.length === 1 ? 'una sola cosa' : `${tuyas.length} cosas`}</span></> : <>De tu lado no hay nada por ahora</>}
                 {ver.reuniones && p.proximaReunion ? <> y nos vemos <span className="font-medium">{p.proximaReunion.fecha === taskProps.today ? 'hoy' : new Date(`${p.proximaReunion.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}{p.proximaReunion.hora ? ` a las ${p.proximaReunion.hora}` : ''}</span>.</> : '.'}
               </p>
               {ver.semana && p.resumenVisible && <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line line-clamp-4">{p.resumenVisible}</p>}
@@ -457,82 +469,106 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
             {p.arranque?.pendiente && <ArranqueForm clienteId={p.clienteId} estudio={p.estudio} email={email} readOnly={readOnly || demo} />}
             {p.arranque?.creando && <ArranqueCreando />}
 
-            {/* La bienvenida de Juan, a un toque */}
-            {tieneBienvenida && (
-              <button type="button" onClick={abrirBienvenida} className="group flex w-full items-center gap-3 rounded-[22px] p-4 text-left transition hover:-translate-y-0.5" style={{ background: 'color-mix(in srgb, var(--marca) 12%, white)' }}>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[var(--marca)]"><BookOpen className="h-5 w-5" /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-medium text-[var(--text-primary)]">Tu bienvenida</span>
-                  <span className="block text-xs text-[var(--text-secondary)]">Cómo vamos a trabajar juntos</span>
-                </span>
-                {p.bienvenidaTexto ? <ArrowRight className="h-4 w-4 text-[var(--text-secondary)]" /> : <ArrowUpRight className="h-4 w-4 text-[var(--text-secondary)]" />}
-              </button>
-            )}
-
-            {/* Cómo viene: un toque y ve todo el recorrido */}
+            {/* Tu recorrido, grande: cada paso con su nombre */}
             {enRecorrido && (
-              <button type="button" onClick={() => hayAvances && irA('avances')} className="block w-full rounded-[24px] bg-[#191B20] p-5 text-left text-[#F4F2EE] transition hover:-translate-y-0.5 sm:p-6">
-                <span className="flex items-baseline justify-between gap-3 text-xs">
-                  <span className="text-[#CFCAC0]">Tu recorrido · {p.recorrido === 'web' ? 'Tu web' : ETAPAS.find((x) => x.id === etapa)!.label}</span>
-                  <span style={{ color: 'color-mix(in srgb, var(--marca) 60%, white)' }}>Paso {hito} de {HITOS.length}</span>
+              <button type="button" onClick={() => hayAvances && irA('avances')} className={`block w-full rounded-[32px] bg-[#191B20] text-left text-[#F6F3EE] transition hover:-translate-y-0.5 ${embedded ? 'p-5' : 'p-5 sm:px-8 sm:py-7'}`}>
+                <span className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className={`font-serif ${embedded ? 'text-2xl' : 'text-2xl sm:text-[30px]'}`}>Tu recorrido · {p.recorrido === 'web' ? 'Tu web' : ETAPAS.find((x) => x.id === etapa)!.label}</span>
+                  <span className="text-[13px] text-[#CFCAC0]">{hito} de {HITOS.length}</span>
                 </span>
-                <span className="mt-2 block text-xl font-normal tracking-tight sm:text-2xl">{HITOS[hito - 1]}</span>
-                <span className="mt-3 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${HITOS.length}, minmax(0, 1fr))` }} aria-hidden>
-                  {HITOS.map((_, i) => <span key={i} className="h-1.5 rounded-full" style={{ background: hechos.includes(i + 1) ? '#F4F2EE' : i + 1 === hito ? 'var(--marca)' : '#3D4047' }} />)}
+                <span className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${HITOS.length}, minmax(0, 1fr))` }}>
+                  {HITOS.map((h, i) => {
+                    const hecho = hechos.includes(i + 1);
+                    const actual = i + 1 === hito && !hecho;
+                    return (
+                      <span key={i} className="flex min-w-0 flex-col gap-2.5">
+                        <span className="h-2.5 rounded-full" style={{ background: hecho ? '#3DD68C' : actual ? 'var(--marca)' : '#3A3D45' }} />
+                        <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-[15px] leading-snug ${hecho || actual ? '' : 'text-[#CFCAC0]'}`}>{h}</span>
+                        {(hecho || actual) && <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-xs`} style={{ color: hecho ? '#7BE3B0' : 'color-mix(in srgb, var(--marca) 55%, white)' }}>{hecho ? 'listo' : 'ahora'}</span>}
+                      </span>
+                    );
+                  })}
                 </span>
+                <span className={`mt-3 block font-serif text-xl ${embedded ? '' : 'sm:hidden'}`}>{HITOS[hito - 1]}</span>
                 {hayAvances && <span className="mt-3 inline-flex items-center gap-1 text-xs text-[#CFCAC0]">Ver todo lo que logramos <ArrowRight className="h-3.5 w-3.5" /></span>}
               </button>
             )}
 
-            {/* AHORA: una sola carta (lo que le toca y, en la misma carta, nuestra devolución) y la reunión */}
-            {!p.arranque?.pendiente && <section id="hoy" aria-label="Lo de ahora" className="scroll-mt-6 overflow-hidden rounded-[28px] border border-[var(--border-subtle)] bg-white text-[var(--text-primary)] shadow-sm">
-              <div className={`grid ${conReunion ? 'sm:grid-cols-[1.45fr_1fr]' : ''}`}>
-                <div className="p-5 sm:p-7">
+            {/* Lo tuyo y lo nuestro, lado a lado */}
+            {!p.arranque?.pendiente && (
+              <div className={`grid items-start gap-4 ${delNuestro ? (embedded ? '' : 'lg:grid-cols-2') : ''}`}>
+                <section id="hoy" aria-label="De tu lado" className="scroll-mt-6 space-y-3">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-[var(--marca)]">Ahora</p>
+                    <h2 className={`font-serif font-normal text-[var(--text-primary)] ${embedded ? 'text-[26px]' : 'text-[28px] sm:text-[32px]'}`}>De tu lado</h2>
                     {tuyas.length > 1 && (
                       <span className="inline-flex items-center gap-1 text-xs text-[var(--text-tertiary)]">
-                        <button type="button" aria-label="Anterior" disabled={idx === 0} onClick={() => setAhoraI(idx - 1)} className="rounded-full p-1.5 hover:bg-[var(--bg-surface-muted)] disabled:opacity-30"><ChevronLeft className="w-4 h-4" /></button>
+                        <button type="button" aria-label="Anterior" disabled={idx === 0} onClick={() => setAhoraI(idx - 1)} className="rounded-full p-1.5 hover:bg-white disabled:opacity-30"><ChevronLeft className="w-4 h-4" /></button>
                         <span className="tabular-nums">{idx + 1} de {tuyas.length}</span>
-                        <button type="button" aria-label="Siguiente" disabled={idx === tuyas.length - 1} onClick={() => setAhoraI(idx + 1)} className="rounded-full p-1.5 hover:bg-[var(--bg-surface-muted)] disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
+                        <button type="button" aria-label="Siguiente" disabled={idx === tuyas.length - 1} onClick={() => setAhoraI(idx + 1)} className="rounded-full p-1.5 hover:bg-white disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
                       </span>
                     )}
                   </div>
-                  {ahora ? (
-                    <>
-                      <div className="mt-3" key={ahora.id}><PasoCuerpo c={ahora} grande isNew={isNew} {...taskProps} /></div>
-                      {tuyas[idx + 1] && (
-                        <p className="mt-5 text-sm text-[var(--text-secondary)]">
-                          Después de esta te {tuyas.length - idx - 1 === 1 ? 'queda una más' : `quedan ${tuyas.length - idx - 1} más`}:{' '}
-                          <button type="button" onClick={() => setAhoraI(idx + 1)} className="text-[var(--text-primary)] underline underline-offset-4">{tuyas[idx + 1].titulo}</button>
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="mt-3 text-2xl sm:text-[32px] font-light leading-tight tracking-tight">Nada de tu lado por ahora.</h2>
-                      <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-secondary)]">
-                        {nuestras.length ? `Lo tenemos nosotros: ${nuestras.slice(0, 2).map((c) => c.titulo).join(' y ')}${nuestras.length > 2 ? ` y ${nuestras.length - 2} más` : ''}. ` : ''}
-                        Te avisamos acá cuando haya algo para vos.
-                      </p>
-                    </>
-                  )}
-                </div>
-                {conReunion && <ReunionBlock reunion={p.proximaReunion} porConfirmar={p.reunionPorConfirmar} acuerdo={p.reunionesAcuerdo} link={p.linkReunion} estudio={p.estudio} whatsapp={whatsapp} />}
-              </div>
-            </section>}
-            {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
+                  <div className="rounded-[24px] border border-[#E6E1D8] bg-white p-5 text-[var(--text-primary)] sm:p-6">
+                    {ahora ? (
+                      <>
+                        <div key={ahora.id}><PasoCuerpo c={ahora} grande isNew={isNew} {...taskProps} /></div>
+                        {tuyas[idx + 1] && (
+                          <p className="mt-5 text-sm text-[var(--text-secondary)]">
+                            Después de esta te {tuyas.length - idx - 1 === 1 ? 'queda una más' : `quedan ${tuyas.length - idx - 1} más`}:{' '}
+                            <button type="button" onClick={() => setAhoraI(idx + 1)} className="text-[var(--text-primary)] underline underline-offset-4">{tuyas[idx + 1].titulo}</button>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="font-serif text-2xl font-normal leading-tight sm:text-[28px]">Nada de tu lado por ahora.</h3>
+                        <p className="mt-2 text-[15px] leading-relaxed text-[var(--text-secondary)]">Te avisamos acá cuando haya algo para vos.</p>
+                      </>
+                    )}
+                  </div>
+                  {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
+                </section>
 
-            {/* Lo que estamos haciendo nosotros: chico, para que sepa que avanza */}
-            {ver.enMarcha && (p.enMarcha || []).length > 0 && (
-              <section className="flex items-start gap-3 rounded-[22px] border border-dashed border-[var(--border-strong)] px-5 py-4">
-                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" aria-hidden />
-                <div>
-                  <p className="text-sm font-medium text-[var(--text-primary)]">Mientras tanto, nosotros</p>
-                  <ul className="mt-1 space-y-1">
-                    {(p.enMarcha || []).map((x, i) => <li key={i} className="text-sm leading-relaxed text-[var(--text-secondary)]">{x.texto}</li>)}
-                  </ul>
-                </div>
+                {delNuestro && (
+                  <section aria-label="Del nuestro" className="space-y-3">
+                    <h2 className={`font-serif font-normal text-[var(--text-primary)] ${embedded ? 'text-[26px]' : 'text-[28px] sm:text-[32px]'}`}>Del nuestro</h2>
+                    {(nuestras.length > 0 || enMarcha.length > 0) && (
+                      <ul className="divide-y divide-[#EFEAE2] rounded-[24px] border border-[#E6E1D8] bg-white px-5 py-2">
+                        {nuestras.map((c) => (
+                          <li key={c.id} className="flex items-center gap-3.5 py-3.5">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#191B20] text-sm font-bold text-[#F6F3EE]" aria-hidden>.C</span>
+                            <span className="flex-1 text-[15px] text-[var(--text-primary)]">{c.titulo}</span>
+                            <span className="text-xs text-[var(--text-secondary)]">en eso</span>
+                          </li>
+                        ))}
+                        {enMarcha.map((x, i) => (
+                          <li key={`m${i}`} className="flex items-center gap-3.5 py-3.5">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E5F7EE]" aria-hidden><span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /></span>
+                            <span className="flex-1 text-[15px] text-[var(--text-primary)]">{x.texto}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {conReunion && <div className="overflow-hidden rounded-[24px] bg-[#ECE7DF]"><ReunionBlock reunion={p.proximaReunion} porConfirmar={p.reunionPorConfirmar} acuerdo={p.reunionesAcuerdo} link={p.linkReunion} estudio={p.estudio} whatsapp={whatsapp} /></div>}
+                  </section>
+                )}
+              </div>
+            )}
+            {p.arranque?.pendiente && error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
+
+            {/* Accesos: la bienvenida, su carpeta y lo de siempre, a un toque */}
+            {accesosInicio.length > 0 && (
+              <section aria-label="Accesos" className="space-y-3.5">
+                <h2 className={`font-serif font-normal text-[var(--text-primary)] ${embedded ? 'text-[26px]' : 'text-[28px] sm:text-[32px]'}`}>A un toque</h2>
+                <ul className={`grid gap-3 ${embedded ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'}`}>
+                  {accesosInicio.map((a) => (
+                    <li key={a.key}>
+                      {a.onClick
+                        ? <button type="button" onClick={a.onClick} className="flex h-full min-h-[120px] w-full flex-col justify-between gap-3 rounded-[24px] border border-[#E6E1D8] bg-white p-[18px] text-left transition hover:-translate-y-0.5"><AccesoTile a={a} /></button>
+                        : <a href={a.url} target="_blank" rel="noopener noreferrer" className="flex h-full min-h-[120px] flex-col justify-between gap-3 rounded-[24px] border border-[#E6E1D8] bg-white p-[18px] transition hover:-translate-y-0.5"><AccesoTile a={a} /></a>}
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 
@@ -718,12 +754,28 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
         )}
       </main>
 
-      <footer className={`mt-16 pt-6 ${tabs.length > 1 ? 'mb-24 sm:mb-20' : ''} border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-tertiary)]`}>
+      <footer className={`mt-16 pt-6 ${tabs.length > 1 ? (embedded ? 'mb-24' : 'mb-24 sm:mb-0') : ''} border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-tertiary)]`}>
         <BrandLogo size="sm" />
         <span>Actualizado {formatDisplayDate(p.actualizadoEn.slice(0, 10), 'medium')}</span>
       </footer>
-      {tabs.length > 1 && <BottomNav tabs={tabs} tab={leyendo ? 'inicio' : tab} onChange={irA} />}
+      {tabs.length > 1 && <BottomNav tabs={tabs} tab={leyendo ? 'inicio' : tab} onChange={irA} embedded={embedded} />}
     </Shell>
+  );
+}
+
+type AccesoInicio = { key: string; titulo: string; sub?: string; color: string; icon?: React.ElementType; url?: string; nombre?: string; onClick?: () => void };
+function AccesoTile({ a }: { a: AccesoInicio }) {
+  const Icon = a.icon;
+  return (
+    <>
+      <span className="flex h-11 w-11 items-center justify-center rounded-xl text-[#191B20]" style={{ background: a.color }}>
+        {Icon ? <Icon className="h-5 w-5" /> : <AccessIcon nombre={a.nombre || a.titulo} url={a.url || ''} className="h-5 w-5" />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-medium leading-tight text-[var(--text-primary)] break-words">{a.titulo}</span>
+        {a.sub && <span className="mt-0.5 block truncate text-xs text-[var(--text-secondary)]">{a.sub}</span>}
+      </span>
+    </>
   );
 }
 
@@ -1304,11 +1356,29 @@ function TuMes({ reportes }: { reportes: NonNullable<PafPortalDoc['reportes']> }
 }
 
 /** Navegación de abajo en el celular, como una app */
-function BottomNav({ tabs, tab, onChange }: { tabs: { id: Tab; label: string; count?: number }[]; tab: Tab; onChange: (t: Tab) => void }) {
+/** Pestañas arriba, en la compu (diseño dic 2026) */
+function TopTabs({ tabs, tab, onChange }: { tabs: { id: Tab; label: string; count?: number }[]; tab: Tab; onChange: (t: Tab) => void }) {
+  return (
+    <nav aria-label="Secciones" className="flex gap-1 rounded-full bg-[#ECE7DF] p-1">
+      {tabs.map((x) => {
+        const on = tab === x.id;
+        return (
+          <button key={x.id} type="button" onClick={() => onChange(x.id)} aria-current={on ? 'page' : undefined}
+            className={`flex h-10 items-center gap-1.5 rounded-full px-[18px] text-sm font-medium ${on ? 'bg-[#191B20] text-[#F6F3EE]' : 'text-[var(--text-primary)] hover:bg-white/60'}`}>
+            {x.label}
+            {!!x.count && <span className="rounded-full px-[7px] py-0.5 text-[11px] font-bold leading-none" style={{ background: 'var(--marca)', color: 'var(--marca-text)' }}>{x.count}</span>}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+function BottomNav({ tabs, tab, onChange, embedded }: { tabs: { id: Tab; label: string; count?: number }[]; tab: Tab; onChange: (t: Tab) => void; embedded?: boolean }) {
   const ICON: Record<Tab, React.ElementType> = { inicio: Home, tareas: ListChecks, subir: Upload, reuniones: CalendarDays, avances: TrendingUp };
   // Celular: barra fija abajo, como cualquier app. Compu: la misma barra, flotando abajo al centro.
   return (
-    <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:inset-x-auto sm:bottom-5 sm:left-1/2 sm:-translate-x-1/2 sm:rounded-full sm:border sm:pb-0 sm:shadow-[0_10px_30px_rgba(25,27,32,0.14)]">
+    <nav aria-label="Secciones" className={`fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur ${embedded ? '' : 'sm:hidden'}`}>
       <ul className="flex sm:gap-1 sm:p-1.5">
         {tabs.map((x) => {
           const Icon = ICON[x.id];

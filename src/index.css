@@ -18,6 +18,7 @@
   --font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  --font-display: 'Space Grotesk', 'Manrope', ui-sans-serif, system-ui, sans-serif;
 
   --color-zinc-50: #FAFAFA;
   --color-zinc-100: #F5F5F5;
@@ -1073,3 +1074,32 @@ html:not(.dark) input.ios-search:not([type="submit"]):not([type="button"]):not([
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   DISEÑO DIC 2026 (Claude Design): camino, panel del cliente, escritorio y Biblioteca.
+   Un color por etapa (P naranja, A violeta, F verde), azul = le toca al estudio, ámbar = esperando.
+   Usa las variables del tema: se ve bien en oscuro y en claro.
+   ========================================================================== */
+:root {
+  --cd-p: #FF8A3D;
+  --cd-a: #8B7CF6;
+  --cd-f: #3DD68C;
+  --cd-estudio: #5AA9FF;
+  --cd-espera: #F5B942;
+  --cd-ink-on-color: #120A04;
+}
+.cd-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 22px; }
+.cd-soft { background: var(--bg-surface-muted); border-radius: 16px; }
+.cd-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--text-tertiary); }
+.cd-title { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; color: var(--text-primary); }
+.cd-lane-estudio { background: color-mix(in srgb, var(--cd-estudio) 9%, transparent); }
+.cd-lane-nos { background: color-mix(in srgb, var(--cd-p) 9%, transparent); }
+.cd-lane-listo { background: color-mix(in srgb, var(--cd-f) 8%, transparent); }
+.cd-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+.cd-hero-p { background: linear-gradient(135deg, #FF8A3D 0%, #F26B1D 55%, #C7480B 100%); color: var(--cd-ink-on-color); }
+.cd-hero-a { background: linear-gradient(135deg, #A99CFF 0%, #8B7CF6 55%, #6A55E8 100%); color: #0E0A24; }
+.cd-hero-f { background: linear-gradient(135deg, #6BE8AB 0%, #3DD68C 55%, #1FA866 100%); color: #04170D; }
+
+/* Los títulos con letra del diseño nuevo (la regla de h1/h2/h3 de arriba les ponía Manrope) */
+:is(h1, h2, h3, h4).font-serif { font-family: var(--font-serif); letter-spacing: -0.01em; }
+:is(h1, h2, h3, h4).font-display { font-family: var(--font-display); letter-spacing: -0.02em; }

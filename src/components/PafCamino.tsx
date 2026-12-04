@@ -1,32 +1,49 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Check, ExternalLink, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronDown, ExternalLink, Plus, Trash2, User, Users } from 'lucide-react';
 import type { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
 import {
   ESTADO_PASO_LABEL, LETRA_ETAPA, PASOS_CAMINO, avanzarCamino, cambiarExtra, estadosDelCamino, habilitarRecurso, modoDeRecurso,
-  ponerEstado, recursosDelPaso, sumarExtra, type EstadoPaso, type LetraEtapa, type ModoHabilitar, type PasoCamino,
+  pasosSiguientes, ponerEstado, recursosDelPaso, sumarExtra, type EstadoPaso, type LetraEtapa, type ModoHabilitar, type PasoCamino,
 } from '../portal/camino';
 import { loadBiblioteca } from '../biblioteca/store';
 import type { Recurso } from '../biblioteca/model';
 import { republishIfPublished } from '../portal/store';
 import { conHistorial } from '../portal/historial';
 
-const COLOR: Record<LetraEtapa, string> = { P: '#FF8A3D', A: '#8B7CF6', F: '#3DD68C' };
+export const COLOR_ETAPA: Record<LetraEtapa, string> = { P: '#FF8A3D', A: '#8B7CF6', F: '#3DD68C' };
+const NOTA_ETAPA: Record<LetraEtapa, string> = { P: 'que se entienda qué hacen', A: 'que los encuentren', F: 'que cierren más' };
 
-function bola(paso: PasoCamino, e: EstadoPaso, sel: boolean, size = 34): React.CSSProperties {
-  const c = COLOR[paso.etapa];
-  const base: React.CSSProperties = { width: size, height: size, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12, flex: 'none', boxSizing: 'border-box' };
+export function estiloEstacion(paso: PasoCamino, e: EstadoPaso, size = 34, sel = false): React.CSSProperties {
+  const c = COLOR_ETAPA[paso.etapa];
+  const base: React.CSSProperties = {
+    width: size, height: size, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none',
+    boxSizing: 'border-box', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: Math.round(size * 0.36),
+  };
   const s: React.CSSProperties =
     e === 'hecho' ? { background: c, color: '#0B0C0F' }
-      : e === 'ahora' ? { background: '#0B0C0F', color: c, border: `3px solid ${c}`, boxShadow: `0 0 0 4px ${c}33` }
-        : e === 'no' ? { background: 'transparent', color: '#52525b', border: '2px dashed #3f3f46' }
-          : { background: '#18181b', color: '#a1a1aa', border: '2px solid #3f3f46' };
-  return { ...base, ...s, ...(sel ? { outline: '2px solid #f4f4f5', outlineOffset: 3 } : {}) };
+      : e === 'ahora' ? { background: 'var(--bg-surface)', color: c, border: `${size > 40 ? 4 : 3}px solid ${c}`, boxShadow: `0 0 0 ${size > 40 ? 6 : 4}px ${c}33, 0 0 22px ${c}55` }
+        : e === 'no' ? { background: 'transparent', color: 'var(--text-tertiary)', border: '2px dashed var(--border-strong)' }
+          : { background: 'var(--bg-surface-muted)', color: 'var(--text-secondary)', border: '2px solid var(--border-strong)' };
+  return { ...base, ...s, ...(sel ? { outline: '2px solid var(--text-primary)', outlineOffset: 4 } : {}) };
+}
+
+/** Qué está pendiente en el paso de ahora, en una línea (para la carta naranja) */
+function situacion(project: Project, paso: PasoCamino): string {
+  const tareas = (project.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && (!paso.tema || !t.tema || t.tema === paso.tema));
+  if (tareas.length) {
+    const fecha = tareas.map((t) => t.fecha).filter(Boolean).sort()[0];
+    const dd = fecha ? ` · ${new Date(`${fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric' })}` : '';
+    return `Le toca al estudio: ${tareas.length === 1 ? `«${tareas[0].titulo}»` : `${tareas.length} cosas`}${dd}`;
+  }
+  const revisar = (project.pafTareas || []).filter((t) => t.estado === 'enviada').length;
+  if (revisar) return `Te toca revisar ${revisar === 1 ? 'lo que mandó' : `${revisar} cosas que mandó`}`;
+  return `Está listo cuando: ${paso.listo.toLowerCase()}`;
 }
 
 /**
- * El camino de PAF del cliente: los pasos grandes con flechas, siempre uno en "Ahora".
- * Tocás un paso y ves qué hacés vos, qué hacen ellos y qué les habilitás de la Biblioteca.
+ * El camino de PAF del cliente (diseño de dic. 2026): carta grande con el paso de ahora, lo que viene,
+ * el mapa con una línea por etapa y, al tocar un paso, qué hacés vos, qué hacen ellos y qué les habilitás.
  * Nada obliga: cada paso se marca a mano y entre medio se suman tareas sueltas.
  */
 export const PafCamino: React.FC<{
@@ -36,10 +53,14 @@ export const PafCamino: React.FC<{
   /** Para que el portal del estudio muestre el hito del paso nuevo */
   hitoPortal?: number;
   onHito?: (hito: number) => void;
-}> = ({ project, meetings, onUpdateProject, hitoPortal, onHito }) => {
+  /** Abre el paso de ahora ya desplegado */
+  abiertoDeEntrada?: boolean;
+}> = ({ project, meetings, onUpdateProject, hitoPortal, onHito, abiertoDeEntrada = false }) => {
   const estados = useMemo(() => estadosDelCamino(project), [project]);
   const ahora = PASOS_CAMINO.find((p) => estados[p.id] === 'ahora');
+  const siguientes = useMemo(() => pasosSiguientes(project, 3), [project]);
   const [selId, setSelId] = useState<string | undefined>(ahora?.id);
+  const [abierto, setAbierto] = useState(abiertoDeEntrada);
   const sel = PASOS_CAMINO.find((p) => p.id === selId) || ahora || PASOS_CAMINO[0];
   const [biblio, setBiblio] = useState<Recurso[] | null>(null);
   const [extra, setExtra] = useState('');
@@ -53,6 +74,7 @@ export const PafCamino: React.FC<{
     onUpdateProject(project.id, updates);
     if (republicar) republishIfPublished({ ...project, ...updates }, meetings).catch((e: Error) => setError(e.message));
   };
+  const ver = (id: string) => { if (id === selId && abierto) setAbierto(false); else { setSelId(id); setAbierto(true); } };
 
   const avanzar = () => {
     if (!ahora) return;
@@ -77,123 +99,163 @@ export const PafCamino: React.FC<{
   const recursos = biblio ? recursosDelPaso(biblio, sel).slice(0, 8) : [];
   const extras = project.pafCamino?.extras?.[sel.id] || [];
   const e = estados[sel.id];
-
-  const etapasVisibles = (['P', 'A', 'F'] as LetraEtapa[]).filter((L) => L === 'P' || PASOS_CAMINO.some((p) => p.etapa === L && estados[p.id] !== 'no'));
+  const lineas = (['P', 'A', 'F'] as LetraEtapa[]).filter((L) => L === 'P' || PASOS_CAMINO.some((p) => p.etapa === L && estados[p.id] !== 'no'));
+  const heroClase = ahora ? `cd-hero-${ahora.etapa.toLowerCase()}` : 'cd-hero-f';
 
   return (
-    <section aria-label="El camino de PAF" className="rounded-2xl border border-zinc-800 bg-zinc-950/40 p-3 sm:p-4 space-y-3">
-      {/* Ahora: lo único que hay que mirar */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-500">El camino · {ahora ? `ahora, paso ${ahora.n}` : 'terminado'}</p>
-          <p className="text-lg font-bold text-zinc-100" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif" }}>{ahora ? ahora.titulo : 'Todo hecho'}</p>
+    <section aria-label="El camino de PAF" className="space-y-3">
+      {/* Ahora + después viene */}
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className={`relative overflow-hidden rounded-[26px] p-5 sm:p-6 ${heroClase}`}>
+          <svg width="260" height="260" viewBox="0 0 100 100" aria-hidden className="pointer-events-none absolute -right-12 -top-14 opacity-[0.16]"><path d="M10 50h70M60 25l25 25-25 25" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em]">{ahora ? `Ahora · paso ${ahora.n}` : 'El camino'}</p>
+          <p className="mt-2 font-display text-[34px] font-bold leading-none tracking-[-0.03em] sm:text-[40px]">{ahora ? ahora.titulo : 'Todo hecho'}</p>
+          <p className="mt-3 max-w-[480px] text-[15px] font-medium">{ahora ? situacion(project, ahora) : 'No queda ningún paso en "Después". Podés reabrir cualquiera.'}</p>
+          {ahora && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" onClick={avanzar} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#140A04] px-4 text-sm font-semibold text-[#FFE7D6] hover:opacity-90">
+                Listo, pasar al siguiente<ArrowRight className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={() => { setSelId(ahora.id); setAbierto(!(abierto && selId === ahora.id)); }} aria-expanded={abierto && selId === ahora.id}
+                className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-current px-4 text-sm font-semibold hover:bg-black/5">
+                {abierto && selId === ahora.id ? 'Cerrar' : 'Ver qué incluye'}<ChevronDown className={`h-4 w-4 transition ${abierto && selId === ahora.id ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          )}
         </div>
-        {ahora && (
-          <button type="button" onClick={avanzar} className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-zinc-950" style={{ background: COLOR[ahora.etapa] }}>
-            Listo, pasar al siguiente<ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        )}
+        <div className="cd-card flex flex-col gap-2 p-4">
+          <p className="cd-eyebrow">Después viene</p>
+          {siguientes.length === 0 && <p className="text-sm text-[var(--text-tertiary)]">Nada más en el camino.</p>}
+          {siguientes.map((p, i) => (
+            <button key={p.id} type="button" onClick={() => ver(p.id)} className="flex items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 py-2.5 text-left hover:border-[var(--border-strong)]">
+              <span style={estiloEstacion(p, estados[p.id], 34)}>{p.n}</span>
+              <span className="flex-1 text-[15px] font-medium text-[var(--text-primary)]">{p.titulo}</span>
+              <span className="text-xs text-[var(--text-tertiary)]">{i === 0 ? 'después' : 'más adelante'}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* El mapa: una línea por etapa, con flechas */}
-      <div className="space-y-2.5">
-        {etapasVisibles.map((L) => (
-          <div key={L} className="flex items-start gap-2">
-            <span className="mt-1.5 w-5 shrink-0 text-center text-sm font-bold" style={{ color: COLOR[L] }} title={LETRA_ETAPA[L].nombre}>{L}</span>
-            <ol className="flex flex-1 flex-wrap items-start gap-y-2">
+      <div className="cd-card space-y-4 p-4 sm:p-5">
+        {lineas.map((L) => (
+          <div key={L} className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+            <div className="flex flex-row items-baseline gap-2 rounded-2xl px-3 py-2 sm:flex-col sm:gap-1" style={{ background: `${COLOR_ETAPA[L]}1A`, borderLeft: `4px solid ${COLOR_ETAPA[L]}`, color: COLOR_ETAPA[L] }}>
+              <span className="font-display text-2xl font-bold leading-none">{L}</span>
+              <span className="text-[13px] font-semibold">{LETRA_ETAPA[L].nombre}</span>
+              <span className="hidden text-[11px] opacity-80 sm:block">{NOTA_ETAPA[L]}</span>
+            </div>
+            <ol className="flex flex-wrap items-start gap-y-3">
               {PASOS_CAMINO.filter((p) => p.etapa === L).map((p, i, arr) => {
                 const pe = estados[p.id];
                 const n = (project.pafCamino?.extras?.[p.id] || []).filter((x) => !x.hecha).length;
+                const elegido = abierto && sel.id === p.id;
                 return (
                   <li key={p.id} className="flex items-start">
-                    <button type="button" onClick={() => setSelId(p.id)} aria-label={`Paso ${p.n}: ${p.titulo} (${ESTADO_PASO_LABEL[pe]})`} aria-pressed={sel.id === p.id}
-                      className="flex w-[74px] flex-col items-center gap-1 rounded-lg py-0.5 hover:bg-white/[0.03]">
-                      <span style={bola(p, pe, sel.id === p.id)}>{pe === 'hecho' ? <Check className="h-4 w-4" /> : p.n}</span>
-                      <span className={`text-center text-[10px] leading-tight ${pe === 'ahora' ? 'font-bold text-zinc-100' : pe === 'no' ? 'text-zinc-600 line-through' : 'text-zinc-400'}`}>{p.titulo}</span>
-                      {n > 0 && <span className="rounded-full bg-zinc-800 px-1.5 text-[9px] text-zinc-300">+{n} tarea{n > 1 ? 's' : ''}</span>}
+                    <button type="button" onClick={() => ver(p.id)} aria-label={`Paso ${p.n}: ${p.titulo} (${ESTADO_PASO_LABEL[pe]})`} aria-pressed={elegido}
+                      className="flex w-[86px] flex-col items-center gap-1.5 rounded-xl py-1 hover:bg-[var(--bg-surface-muted)]">
+                      <span style={estiloEstacion(p, pe, 46, elegido)}>{pe === 'hecho' ? <Check className="h-5 w-5" strokeWidth={3} /> : p.n}</span>
+                      <span className={`text-center text-[11px] leading-tight ${pe === 'ahora' ? 'font-bold text-[var(--text-primary)]' : pe === 'no' ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-secondary)]'}`}>{p.titulo}</span>
+                      {n > 0 && <span className="cd-chip bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]">+{n} tarea{n > 1 ? 's' : ''}</span>}
                     </button>
-                    {i < arr.length - 1 && <ArrowRight className="mt-2.5 h-4 w-4 shrink-0" style={{ color: pe === 'hecho' ? COLOR[L] : '#3f3f46' }} aria-hidden />}
+                    {i < arr.length - 1 && (
+                      <svg width="26" height="46" viewBox="0 0 26 46" aria-hidden className="mt-1 shrink-0"><path d="M2 23h20M15 16l7 7-7 7" fill="none" stroke={pe === 'hecho' ? COLOR_ETAPA[L] : 'var(--border-strong)'} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    )}
                   </li>
                 );
               })}
             </ol>
           </div>
         ))}
+        <p className="text-center text-[11px] text-[var(--text-tertiary)]">El orden es una guía: cualquier paso se abre, se salta o se vuelve atrás a mano.</p>
       </div>
 
-      {/* El paso elegido */}
-      <div className="rounded-xl border bg-zinc-900/60 p-3 space-y-3" style={{ borderColor: `${COLOR[sel.etapa]}55`, boxShadow: `inset 0 2px 0 ${COLOR[sel.etapa]}` }}>
-        <div className="flex flex-wrap items-center gap-2">
-          <span style={bola(sel, e, false, 30)}>{e === 'hecho' ? <Check className="h-4 w-4" /> : sel.n}</span>
-          <p className="min-w-0 flex-1 text-sm font-bold text-zinc-100">{sel.titulo}<span className="ml-2 text-[11px] font-normal text-zinc-500">{LETRA_ETAPA[sel.etapa].nombre}</span></p>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Estado del paso">
-            {(Object.keys(ESTADO_PASO_LABEL) as EstadoPaso[]).map((k) => (
-              <button key={k} type="button" aria-pressed={e === k} onClick={() => save({ pafCamino: ponerEstado(project, sel.id, k) })}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${e === k ? 'border-zinc-100 bg-zinc-100 text-zinc-950' : 'border-zinc-700 text-zinc-400 hover:border-zinc-500'}`}>{ESTADO_PASO_LABEL[k]}</button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-2 sm:grid-cols-3">
-          <div className="rounded-lg bg-orange-400/[0.07] p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-orange-300">Vos</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-zinc-200">{sel.vos.map((v) => <li key={v}>{v}</li>)}</ul>
-          </div>
-          <div className="rounded-lg bg-sky-400/[0.07] p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-sky-300">Ellos</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-zinc-200">{sel.ellos.map((v) => <li key={v}>{v}</li>)}</ul>
-          </div>
-          <div className="rounded-lg bg-emerald-400/[0.07] p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-300">Está listo cuando</p>
-            <p className="mt-1 text-xs text-zinc-200">{sel.listo}</p>
-          </div>
-        </div>
-
-        {/* Les habilitás: de la Biblioteca al cliente, en un toque */}
-        <div className="space-y-1.5">
-          <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-zinc-400"><BookOpen className="h-3 w-3" />Les habilitás de la Biblioteca</p>
-          {biblio === null && <p className="text-[11px] text-zinc-500">Cargando…</p>}
-          {biblio && recursos.length === 0 && <p className="text-[11px] text-zinc-500">No hay recursos de la Biblioteca para este paso. Cargalos en Clientes › Biblioteca con su etapa{sel.hito ? ` y el hito ${sel.hito}` : ''}.</p>}
-          <ul className="grid gap-1.5 sm:grid-cols-2">
-            {recursos.map((r) => {
-              const m = modoDeRecurso(project, r.id);
-              return (
-                <li key={r.id} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 px-2.5 py-1.5">
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-xs text-zinc-200 hover:text-sky-300" title={r.titulo}>
-                    {r.titulo}{r.estado === 'borrador' ? <span className="text-zinc-500"> (borrador)</span> : null} <ExternalLink className="inline h-3 w-3 opacity-50" />
-                  </a>
-                  <button type="button" onClick={() => habilitar(r, 'ver')} aria-pressed={m === 'ver'} title="Aparece en su portal para mirar"
-                    className={`shrink-0 rounded-md border px-2 py-1 text-[10px] font-bold ${m === 'ver' ? 'border-emerald-400 bg-emerald-400 text-zinc-950' : 'border-zinc-700 text-zinc-300 hover:border-emerald-400/60'}`}>{m === 'ver' ? '✓ Lo ve' : 'Para ver'}</button>
-                  <button type="button" onClick={() => habilitar(r, 'completar')} aria-pressed={m === 'completar'} title="Le aparece como tarea, con el botón Terminé"
-                    className={`shrink-0 rounded-md border px-2 py-1 text-[10px] font-bold ${m === 'completar' ? 'border-sky-400 bg-sky-400 text-zinc-950' : 'border-zinc-700 text-zinc-300 hover:border-sky-400/60'}`}>{m === 'completar' ? '✓ Completa' : 'Para completar'}</button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* Tareas sueltas de este paso (no cambian el camino) */}
-        <div className="space-y-1.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-400">Tareas sueltas en este paso</p>
-          {extras.length > 0 && (
-            <ul className="space-y-1">
-              {extras.map((x) => (
-                <li key={x.id} className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={!!x.hecha} onChange={() => save({ pafCamino: cambiarExtra(project.pafCamino, sel.id, x.id, 'tildar') })} aria-label={`Hecha: ${x.texto}`} />
-                  <span className={`flex-1 ${x.hecha ? 'text-zinc-500 line-through' : 'text-zinc-200'}`}>{x.texto}</span>
-                  <button type="button" aria-label={`Borrar ${x.texto}`} onClick={() => save({ pafCamino: cambiarExtra(project.pafCamino, sel.id, x.id, 'borrar') })} className="text-zinc-600 hover:text-rose-300"><Trash2 className="h-3 w-3" /></button>
-                </li>
+      {/* El paso elegido, abierto */}
+      {abierto && (
+        <div className="cd-card space-y-4 p-4 sm:p-5" style={{ borderColor: `${COLOR_ETAPA[sel.etapa]}66`, boxShadow: `inset 0 3px 0 ${COLOR_ETAPA[sel.etapa]}` }}>
+          <div className="flex flex-wrap items-center gap-3">
+            <span style={estiloEstacion(sel, e, 48)}>{e === 'hecho' ? <Check className="h-5 w-5" strokeWidth={3} /> : sel.n}</span>
+            <div className="min-w-0 flex-1">
+              <p className="cd-eyebrow">{LETRA_ETAPA[sel.etapa].nombre} · {ESTADO_PASO_LABEL[e].toLowerCase()}</p>
+              <p className="cd-title text-2xl">{sel.titulo}</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Estado del paso">
+              {(Object.keys(ESTADO_PASO_LABEL) as EstadoPaso[]).map((k) => (
+                <button key={k} type="button" aria-pressed={e === k} onClick={() => save({ pafCamino: ponerEstado(project, sel.id, k) })}
+                  className={`h-9 rounded-full border px-3.5 text-xs font-semibold ${e === k ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--text-tertiary)]'}`}>{ESTADO_PASO_LABEL[k]}</button>
               ))}
-            </ul>
-          )}
-          <form className="flex gap-1.5" onSubmit={(ev) => { ev.preventDefault(); if (!extra.trim()) return; save({ pafCamino: sumarExtra(project.pafCamino, sel.id, extra, newItemId()) }); setExtra(''); }}>
-            <input value={extra} onChange={(ev) => setExtra(ev.target.value)} placeholder="Ej: revisar Meta Business con David" aria-label="Nueva tarea suelta"
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600" />
-            <button type="submit" className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-800 px-2.5 text-[11px] font-bold text-zinc-200 hover:bg-zinc-700"><Plus className="h-3 w-3" />Sumar</button>
-          </form>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl p-4" style={{ background: '#FF8A3D14' }}>
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#FF8A3D' }}><User className="h-3.5 w-3.5" />Vos</p>
+              <ul className="mt-2 space-y-1.5 text-sm text-[var(--text-primary)]">{sel.vos.map((v) => <li key={v}>{v}</li>)}</ul>
+            </div>
+            <div className="rounded-2xl p-4" style={{ background: '#5AA9FF14' }}>
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#5AA9FF' }}><Users className="h-3.5 w-3.5" />Ellos</p>
+              <ul className="mt-2 space-y-1.5 text-sm text-[var(--text-primary)]">{sel.ellos.map((v) => <li key={v}>{v}</li>)}</ul>
+            </div>
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 sm:col-span-2 xl:col-span-1 xl:row-span-1">
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)]"><BookOpen className="h-3.5 w-3.5" />Les habilitás</p>
+              {biblio === null && <p className="mt-2 text-xs text-[var(--text-tertiary)]">Cargando…</p>}
+              {biblio && recursos.length === 0 && <p className="mt-2 text-xs text-[var(--text-tertiary)]">Nada en la Biblioteca para este paso todavía. Cargalo con su etapa{sel.hito ? ` y el momento ${sel.hito}` : ''}.</p>}
+              <ul className="mt-2 space-y-2">
+                {recursos.map((r) => {
+                  const m = modoDeRecurso(project, r.id);
+                  return (
+                    <li key={r.id} className="rounded-xl bg-[var(--bg-surface)] p-2.5">
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" className="block text-[13px] font-medium leading-snug text-[var(--text-primary)] hover:underline" title={r.titulo}>
+                        {r.titulo}{r.estado === 'borrador' ? <span className="text-[var(--text-tertiary)]"> · borrador</span> : null} <ExternalLink className="inline h-3 w-3 opacity-50" />
+                      </a>
+                      <div className="mt-2 flex gap-1.5">
+                        <BotonModo on={m === 'ver'} color="#3DD68C" onClick={() => habilitar(r, 'ver')} title="Aparece en su portal para mirar">{m === 'ver' ? '✓ Lo ve' : 'Para ver'}</BotonModo>
+                        <BotonModo on={m === 'completar'} color="#5AA9FF" onClick={() => habilitar(r, 'completar')} title="Le aparece como tarea, con el botón Terminé">{m === 'completar' ? '✓ Completa' : 'Para completar'}</BotonModo>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div className="flex flex-col rounded-2xl p-4" style={{ background: '#3DD68C14' }}>
+              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#3DD68C' }}><Check className="h-3.5 w-3.5" strokeWidth={3} />Está listo cuando</p>
+              <p className="mt-2 font-display text-lg font-medium leading-snug text-[var(--text-primary)]">{sel.listo}</p>
+            </div>
+          </div>
+
+          {/* Tareas sueltas de este paso */}
+          <div className="space-y-2">
+            <p className="cd-eyebrow">Tareas sueltas en este paso</p>
+            {extras.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5">
+                {extras.map((x) => (
+                  <li key={x.id} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] py-1 pl-2.5 pr-1.5 text-xs">
+                    <input type="checkbox" checked={!!x.hecha} onChange={() => save({ pafCamino: cambiarExtra(project.pafCamino, sel.id, x.id, 'tildar') })} aria-label={`Hecha: ${x.texto}`} />
+                    <span className={x.hecha ? 'text-[var(--text-tertiary)] line-through' : 'text-[var(--text-primary)]'}>{x.texto}</span>
+                    <button type="button" aria-label={`Borrar ${x.texto}`} onClick={() => save({ pafCamino: cambiarExtra(project.pafCamino, sel.id, x.id, 'borrar') })} className="text-[var(--text-tertiary)] hover:text-rose-400"><Trash2 className="h-3 w-3" /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form className="flex gap-2" onSubmit={(ev) => { ev.preventDefault(); if (!extra.trim()) return; save({ pafCamino: sumarExtra(project.pafCamino, sel.id, extra, newItemId()) }); setExtra(''); }}>
+              <input value={extra} onChange={(ev) => setExtra(ev.target.value)} placeholder="Ej: revisar Meta Business con David" aria-label="Nueva tarea suelta"
+                className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]" />
+              <button type="submit" className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-dashed border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"><Plus className="h-3.5 w-3.5" />Sumar tarea</button>
+            </form>
+          </div>
         </div>
-      </div>
-      {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
+      )}
+      {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
     </section>
   );
 };
+
+export function BotonModo({ on, color, onClick, title, children }: { on: boolean; color: string; onClick: () => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={on} title={title}
+      className="h-8 flex-1 rounded-lg border px-2 text-[11px] font-bold"
+      style={on ? { background: color, borderColor: color, color: '#0B0C0F' } : { borderColor: 'var(--border-strong)', color: 'var(--text-secondary)' }}>
+      {children}
+    </button>
+  );
+}

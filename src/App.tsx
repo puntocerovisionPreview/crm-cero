@@ -3717,7 +3717,7 @@ export default function App() {
     }
 
     if (path === '/escritorio') {
-      return <EscritorioView projects={projects} meetings={meetings} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
+      return <EscritorioView projects={projects} meetings={meetings} incomes={incomes} tasks={tasks} usdRate={effectiveUsdRate} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
     }
 
     if (path === '/biblioteca') {

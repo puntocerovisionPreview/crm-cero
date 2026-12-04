@@ -26,6 +26,8 @@ import { PafAnnouncements } from './PafAnnouncements';
 import { PafBloques } from './PafBloques';
 import { PafCamino } from './PafCamino';
 import { PafNovedadBox } from './PafNovedadBox';
+import { PafCarriles } from './PafCarriles';
+import { PafBibliotecaPanel } from './PafBibliotecaPanel';
 import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
 import { conHistorial } from '../portal/historial';
@@ -63,18 +65,23 @@ type Props = {
 };
 
 type Section = 'plan' | 'inicio' | 'tareas' | 'reuniones' | 'entregas' | 'archivos' | 'ajustes';
-type Adding = null | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
+type Adding = null | 'biblioteca' | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
 
-/** Acciones rápidas: cada una abre su sección con el formulario listo */
-const QUICK: { id: Exclude<Adding, null>; label: string; hint: string; icon: React.ElementType; section: Section }[] = [
-  { id: 'bloque', label: 'Al portal', hint: 'Link, video, archivo o texto', icon: LayoutPanelTop, section: 'inicio' },
-  { id: 'tarea', label: 'Tarea', hint: 'Algo que tiene que hacer', icon: ListChecks, section: 'tareas' },
-  { id: 'reunion', label: 'Reunión', hint: 'Va a tu Calendar', icon: CalendarPlus, section: 'reuniones' },
-  { id: 'acuerdo', label: 'Acuerdos', hint: 'Lo que hablamos', icon: NotebookPen, section: 'reuniones' },
-  { id: 'entrega', label: 'Entregarle', hint: 'Portal + WhatsApp', icon: Package, section: 'entregas' },
-  { id: 'acceso', label: 'Acceso', hint: 'Drive, Asana, web…', icon: Link2, section: 'archivos' },
-  { id: 'semana', label: 'Foco semanal', hint: 'Foco y objetivos', icon: Target, section: 'inicio' },
-  { id: 'reporte', label: 'Reporte', hint: 'El del viernes', icon: FileText, section: 'inicio' },
+/** Las 6 acciones de todos los días, en una fila (diseño dic 2026). Cada una abre su formulario. */
+const ACCIONES: { id: Exclude<Adding, null>; label: string; glifo: string; color: string; section?: Section }[] = [
+  { id: 'bloque', label: 'Al portal', glifo: '▦', color: '#F2F1EE', section: 'inicio' },
+  { id: 'tarea', label: 'Pedirle algo', glifo: '✓', color: '#9FD0FF', section: 'tareas' },
+  { id: 'biblioteca', label: 'De la Biblioteca', glifo: '❏', color: '#FF8A3D' },
+  { id: 'entrega', label: 'Entregarle', glifo: '↓', color: '#3DD68C', section: 'entregas' },
+  { id: 'reunion', label: 'Reunión', glifo: '◷', color: '#C9C3FF', section: 'reuniones' },
+  { id: 'acuerdo', label: 'Pegar WhatsApp', glifo: '✎', color: '#7BE3B0', section: 'reuniones' },
+];
+/** Lo de menos uso, en una fila chica */
+const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; section: Section }[] = [
+  { id: 'anuncio', label: 'Aviso fijado', icon: Megaphone, section: 'inicio' },
+  { id: 'acceso', label: 'Acceso', icon: Link2, section: 'archivos' },
+  { id: 'semana', label: 'Foco semanal', icon: Target, section: 'inicio' },
+  { id: 'reporte', label: 'Reporte del viernes', icon: FileText, section: 'inicio' },
 ];
 
 const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hint: string }> = {
@@ -103,8 +110,6 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const [adding, setAdding] = useState<Adding>(null);
   // Lo de todos los días es la caja de novedad; el resto queda a un toque, sin ocupar lugar
   // Los atajos se ven siempre, salvo que Juan los oculte (antes nacían ocultos y no se encontraban)
-  const [masOpciones, setMasOpciones] = useState(() => { try { return localStorage.getItem('paf_panel_mas') !== '0'; } catch { return true; } });
-  const toggleMas = () => setMasOpciones((v) => { try { localStorage.setItem('paf_panel_mas', v ? '0' : '1'); } catch { /* sin almacenamiento */ } return !v; });
   // Tareas con textos viejos (ej. "Marcar tus 3 proyectos favoritos"): se pasan a la versión actual
   useEffect(() => {
     const pafTareas = actualizarTareasViejas(project.pafTareas);
@@ -124,12 +129,15 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const hasWeek = !!portal.draft.resumen.trim();
   const done = () => setAdding(null);
 
-  const quick = (q: (typeof QUICK)[number]) => {
+  const quick = (q: { id: Exclude<Adding, null>; section?: Section }) => {
     hapticFeedback.light();
-    setSection(q.section);
+    if (adding === q.id) { setAdding(null); return; }
     setAdding(q.id);
+    if (!q.section) return;
+    setSection(q.section);
     requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
+  const ir = (s: Section) => { setSection(s); setAdding(null); requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
 
   const counts: Partial<Record<Section, number>> = {
     inicio: toReview.length || undefined,
@@ -144,7 +152,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   return (
     <div className="space-y-4">
       <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={showPreview} onTogglePreview={() => setShowPreview((v) => !v)} />
-      {showPreview && portal.published && <PortalPreview portal={portal.published} />}
+      {showPreview && portal.published && <div className="2xl:hidden"><PortalPreview portal={portal.published} /></div>}
 
       {/* El camino de PAF: el próximo paso, qué les habilitás y las tareas sueltas */}
       {showAlta && <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />}
@@ -152,31 +160,41 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       {/* Lo de todas las semanas: una línea y sale al portal */}
       <PafNovedadBox project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
 
-      <button type="button" onClick={toggleMas} aria-expanded={masOpciones || !!adding}
-        className="flex w-full items-center gap-2 text-left text-[11px] font-semibold text-zinc-500 hover:text-zinc-300">
-        <span className="h-px flex-1 bg-zinc-800" aria-hidden />
-        {masOpciones || adding ? 'Ocultar los atajos' : 'Agregar algo a su portal: bloque, anuncio, tarea, reunión, entrega…'}
-        <span className="h-px flex-1 bg-zinc-800" aria-hidden />
-      </button>
-
-      {/* Acciones rápidas: lo que más hacés, a un toque */}
-      <div className={`grid-cols-3 sm:grid-cols-5 gap-2 ${masOpciones || adding ? 'grid' : 'hidden'}`} role="toolbar" aria-label="Agregar al portal">
-        {QUICK.map((q) => {
-          const QIcon = q.icon;
-          const active = adding === q.id;
+      {/* Acciones: una fila */}
+      <nav aria-label="Acciones" className="grid grid-cols-3 gap-2.5 lg:grid-cols-6">
+        {ACCIONES.map((q) => {
+          const on = adding === q.id;
           return (
-            <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={active}
-              className={`group flex flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2.5 text-center transition ${active ? 'border-zinc-100 bg-zinc-100 text-zinc-950' : 'border-zinc-800 bg-zinc-950/40 text-zinc-200 hover:border-zinc-600 hover:bg-white/[0.03]'}`}>
-              <QIcon className={`w-4 h-4 ${active ? '' : 'text-zinc-400 group-hover:text-zinc-100'}`} />
-              <span className="text-[11px] font-semibold leading-tight">{q.label}</span>
-              <span className={`hidden sm:block text-[10px] leading-tight ${active ? 'text-zinc-600' : 'text-zinc-500'}`}>{q.hint}</span>
+            <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
+              className="flex h-[76px] flex-col items-center justify-center gap-1.5 rounded-[18px] border text-[13px] font-semibold transition sm:text-sm"
+              style={on ? { background: q.color, borderColor: q.color, color: '#0B0C0F' } : { background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}>
+              <span className="text-xl leading-none" style={{ color: on ? '#0B0C0F' : q.color === '#F2F1EE' ? 'var(--text-primary)' : q.color }} aria-hidden>{q.glifo}</span>{q.label}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Más">
+        <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">Más</span>
+        {MAS.map((q) => {
+          const QIcon = q.icon;
+          const on = adding === q.id;
+          return (
+            <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${on ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-app)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
+              <QIcon className="h-3.5 w-3.5" />{q.label}
             </button>
           );
         })}
       </div>
 
+      {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
+
+      {/* Quién mueve: le toca al estudio, nos toca, listo */}
+      <PafCarriles project={project} onIr={ir} />
+
+      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
       {/* Secciones del portal */}
-      <div ref={sectionRef} className="scroll-mt-24 rounded-2xl border border-zinc-800 overflow-hidden">
+      <div ref={sectionRef} className="cd-card scroll-mt-24 overflow-hidden">
         <nav className="grid grid-cols-3 sm:flex sm:overflow-x-auto no-scrollbar border-b border-zinc-800 bg-zinc-950/50" aria-label="Secciones">
           {(Object.keys(SECTION_INFO) as Section[]).filter((s) => s !== 'plan' || showAlta).map((s) => {
             const SIcon = SECTION_INFO[s].icon;
@@ -272,7 +290,9 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
               <Card title="Lo que necesitamos de vos" action={adding !== 'tarea' && <SmallButton onClick={() => setAdding('tarea')}>+ Tarea</SmallButton>}>
                 {adding === 'tarea' && <AddTask work={work} onDone={done} />}
                 {toReview.length > 0 && <TaskList tasks={toReview} work={work} />}
-                {work.tasks.some((t) => t.estado !== 'enviada') ? <TaskList tasks={work.tasks.filter((t) => t.estado !== 'enviada')} work={work} /> : adding !== 'tarea' && <Empty>Sin tareas todavía.</Empty>}
+                {work.tasks.some((t) => t.estado !== 'enviada' && t.estado !== 'aprobada') && <TaskList tasks={work.tasks.filter((t) => t.estado !== 'enviada' && t.estado !== 'aprobada')} work={work} />}
+                {!work.tasks.length && adding !== 'tarea' && <Empty>Sin tareas todavía.</Empty>}
+                <Hechas tasks={work.tasks.filter((t) => t.estado === 'aprobada')} work={work} />
               </Card>
               {showAlta && <p className="text-[11px] text-zinc-500">Las tareas de cada tema del método se cargan desde <button type="button" onClick={() => setSection('plan')} className="font-bold text-zinc-300 hover:text-zinc-100">Plan → Empezar tema</button>.</p>}
             </>
@@ -337,6 +357,17 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           )}
         </div>
       </div>
+      {/* Así lo ve el estudio, en vivo (pantallas grandes) */}
+      {portal.published && (
+        <aside aria-label={`Así lo ve ${project.clientName}`} className="sticky top-4 hidden 2xl:block">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="font-display text-lg font-bold text-[var(--text-primary)]">Así lo ve {project.clientName}</span>
+            <span className="flex items-center gap-1.5 text-xs text-[#2FB878]"><span className="h-2 w-2 rounded-full bg-[#3DD68C]" />en vivo</span>
+          </div>
+          <PortalPreview portal={portal.published} />
+        </aside>
+      )}
+      </div>
 
       <SaveBar portal={portal} />
     </div>
@@ -346,10 +377,10 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
 /** Bloque de una sección: título, ayuda corta y la acción a la derecha */
 function Card({ title, hint, action, tone, children }: { title: string; hint?: string; action?: React.ReactNode; tone?: 'amber'; children: React.ReactNode }) {
   return (
-    <section className={`rounded-xl border p-3 space-y-2.5 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-zinc-800 bg-zinc-950/30'}`}>
+    <section className={`rounded-2xl border p-3.5 space-y-2.5 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]'}`}>
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0">
-          <h3 className="text-xs font-bold text-zinc-100">{title}</h3>
+          <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">{title}</h3>
           {hint && <p className="text-[11px] text-zinc-500">{hint}</p>}
         </div>
         {action}
@@ -361,6 +392,20 @@ function Card({ title, hint, action, tone, children }: { title: string; hint?: s
 
 function SmallButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return <button type="button" onClick={onClick} className="shrink-0 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1 text-[11px] font-bold text-zinc-200">{children}</button>;
+}
+
+/** Las tareas aprobadas quedan plegadas: «Ver N hechas» */
+function Hechas({ tasks, work }: { tasks: PafTask[]; work: ReturnType<typeof usePafWork> }) {
+  const [ver, setVer] = useState(false);
+  if (!tasks.length) return null;
+  return (
+    <div>
+      <button type="button" onClick={() => setVer((v) => !v)} aria-expanded={ver} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
+        <Check className="h-3.5 w-3.5 text-[#3DD68C]" />{ver ? 'Ocultar las hechas' : `Ver ${tasks.length} hecha${tasks.length === 1 ? '' : 's'}`}
+      </button>
+      {ver && <div className="mt-2"><TaskList tasks={tasks} work={work} /></div>}
+    </div>
+  );
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
