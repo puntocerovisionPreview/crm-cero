@@ -16,7 +16,7 @@ import { EmbedFrame, Festejo, LoUltimo, saludoDelMomento, useFestejo } from './p
 import { PortalBloques } from './portal/PortalBloques';
 import { ArranqueCreando, ArranqueForm } from './portal/PortalArranque';
 import { bloquesBienvenida } from '../portal/bienvenida';
-import { PASO_ESTADO_LABEL, armarPasos, pasosPorHito, type PasoEstado, type PortalPaso } from '../portal/pasos';
+import { PASO_ESTADO_LABEL, armarPasos, colaDelEstudio, pasosPorHito, type CosaDelEstudio, type PasoEstado, type PortalPaso } from '../portal/pasos';
 import { sendTaskDone, sendVisita, subscribeAvisos, subscribeMyPafPortals, subscribePafPortal } from '../portal/store';
 
 /**
@@ -335,7 +335,8 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   // Lo que le toca a él (hacer o revisar): en Inicio va de a una
   // En pausa (lo acordado con Juan): no se le pide nada
   const enPausa = !!p.pausa;
-  const tuyas = enPausa ? [] : enCurso.filter((c) => c.estado === 'te_toca' || c.estado === 'revisar');
+  // Lo que le toca a él, de a una: cada tarea suelta (no escondida en su carta) y lo que tiene para revisar
+  const tuyas = enPausa ? [] : colaDelEstudio({ tareas: ver.tareas || ver.proximaAccion ? tareas : [], pasos: p.pasos }, enCurso, avisada, new Date().toLocaleDateString('en-CA'));
   const nuestras = enCurso.filter((c) => c.estado === 'nosotros');
   const [ahoraI, setAhoraI] = useState(0);
   const idx = Math.min(ahoraI, Math.max(0, tuyas.length - 1));
@@ -542,11 +543,11 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                   <div className="rounded-[24px] border border-[#E6E1D8] bg-white p-5 text-[var(--text-primary)] sm:p-6">
                     {ahora ? (
                       <>
-                        <div key={ahora.id}><PasoCuerpo c={ahora} grande isNew={isNew} {...taskProps} /></div>
+                        <div key={ahora.key}><CosaCuerpo x={ahora} isNew={isNew} {...taskProps} /></div>
                         {tuyas[idx + 1] && (
-                          <p className="mt-5 text-sm text-[var(--text-secondary)]">
-                            Después de esta te {tuyas.length - idx - 1 === 1 ? 'queda una más' : `quedan ${tuyas.length - idx - 1} más`}:{' '}
-                            <button type="button" onClick={() => setAhoraI(idx + 1)} className="text-[var(--text-primary)] underline underline-offset-4">{tuyas[idx + 1].titulo}</button>
+                          <p className="mt-5 border-t border-[var(--border-divider)] pt-4 text-sm text-[var(--text-secondary)]">
+                            Después: <button type="button" onClick={() => setAhoraI(idx + 1)} className="text-[var(--text-primary)] underline underline-offset-4">{tuyas[idx + 1].titulo}</button>
+                            {tuyas.length - idx - 1 > 1 && <> y {tuyas.length - idx - 2 === 1 ? 'una más' : `${tuyas.length - idx - 2} más`}</>}
                           </p>
                         )}
                       </>
@@ -616,33 +617,47 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
           </div>
         )}
 
-        {!leyendo && tab === 'tareas' && (
-          <div className="space-y-10">
-            <PageTitle title="Tus tareas" hint="Cada una dice para qué sirve. Cuando termines, tocá “Terminé”: lo revisamos y te confirmamos." />
-            <section>
-              {enCurso.length ? (
-                <ul className="space-y-3">
-                  {enCurso.map((c, i) => <li key={c.id}><PasoPlegable c={c} abierto={i === 0} isNew={isNew} {...taskProps} /></li>)}
-                </ul>
-              ) : <EmptyState icon={<Check className="w-5 h-5" />} title="Nada en curso" description="Cuando arranquemos algo nuevo, aparece acá." />}
-              {error && <p role="alert" className="mt-3 text-sm text-rose-500">{error}</p>}
-            </section>
-            {cerradas.length > 0 && (
-              <section>
-                <SectionTitle title="Ya hechas" hint="Lo que fuimos terminando juntos." />
-                <details className="group card-swiss">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
-                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-[var(--text-primary)]"><Check className="w-4 h-4 shrink-0 text-emerald-600" />{cerradas.length} {cerradas.length === 1 ? 'cerrada' : 'cerradas'}</span>
-                    <ChevronDown className="w-4 h-4 text-[var(--text-tertiary)] transition-transform group-open:rotate-180" />
-                  </summary>
-                  <ul className="divide-y divide-[var(--border-divider)] border-t border-[var(--border-divider)] px-5">
-                    {cerradas.map((c) => <li key={c.id} className="py-4"><PasoCuerpo c={c} isNew={isNew} {...taskProps} /></li>)}
-                  </ul>
-                </details>
+        {!leyendo && tab === 'tareas' && (() => {
+          const visibles = ver.tareas || ver.proximaAccion ? tareas.filter((t) => (t.responsable || 'estudio') === 'estudio' || t.estado !== 'habilitada') : [];
+          const revisando = visibles.filter((t) => t.estado !== 'aprobada' && avisada(t));
+          const hechas = visibles.filter((t) => t.estado === 'aprobada').sort((a, b) => (b.aprobadaEl || '').localeCompare(a.aprobadaEl || ''));
+          return (
+            <div className="space-y-10">
+              <PageTitle title="Tus tareas" hint="De a una, en el orden en que conviene hacerlas. Cuando termines, tocá “Terminé”: lo revisamos y te confirmamos." />
+              <section className="space-y-3">
+                <SectionTitle title={tuyas.length ? `Te falta${tuyas.length > 1 ? 'n' : ''} ${tuyas.length}` : 'Te falta'} />
+                {tuyas.length ? (
+                  <ol className="space-y-3">
+                    {tuyas.map((x, i) => (
+                      <li key={x.key} className={`card-swiss p-5 sm:p-6 ${i === 0 ? 'border-[var(--marca)]' : ''}`}>
+                        <p className="mb-1 text-xs font-semibold tabular-nums text-[var(--text-tertiary)]">{i === 0 ? 'Primero' : `${i + 1}.`}</p>
+                        <CosaCuerpo x={x} isNew={isNew} {...taskProps} />
+                      </li>
+                    ))}
+                  </ol>
+                ) : <EmptyState icon={<Check className="w-5 h-5" />} title="Nada de tu lado" description="Cuando haya algo nuevo para vos, aparece acá." />}
+                {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
               </section>
-            )}
-          </div>
-        )}
+              {revisando.length > 0 && (
+                <section className="space-y-3">
+                  <SectionTitle title="Las estamos revisando" hint="Ya nos avisaste. Te confirmamos cuando las veamos." />
+                  <ul className="card-swiss divide-y divide-[var(--border-divider)] px-5">{revisando.map((t) => <li key={t.id} className="py-4"><TaskRow t={t} {...taskProps} /></li>)}</ul>
+                </section>
+              )}
+              {hechas.length > 0 && (
+                <section>
+                  <details className="group card-swiss">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-[var(--text-primary)]"><Check className="w-4 h-4 shrink-0 text-emerald-600" />Ya hiciste {hechas.length}</span>
+                      <ChevronDown className="w-4 h-4 text-[var(--text-tertiary)] transition-transform group-open:rotate-180" />
+                    </summary>
+                    <ul className="divide-y divide-[var(--border-divider)] border-t border-[var(--border-divider)] px-5">{hechas.map((t) => <li key={t.id} className="py-4"><TaskRow t={t} {...taskProps} /></li>)}</ul>
+                  </details>
+                </section>
+              )}
+            </div>
+          );
+        })()}
 
         {!leyendo && tab === 'subir' && (
           <div className="space-y-10">
@@ -1174,6 +1189,19 @@ function EstadoChip({ e }: { e: PasoEstado }) {
   return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${ESTADO_CHIP[e]}`}>{PASO_ESTADO_LABEL[e]}</span>;
 }
 
+/** Una sola cosa de su lado: una tarea (grande, con sus botones) o una devolución para revisar */
+function CosaCuerpo({ x, isNew, ...tp }: { x: CosaDelEstudio; isNew: (k: string) => boolean } & TaskProps) {
+  if (x.tipo === 'revisar') return <PasoCuerpo c={x.c} grande isNew={isNew} {...tp} />;
+  const nuevo = isNew(`t:${x.t.id}:${x.t.habilitadaEn || ''}`);
+  return (
+    <div>
+      <p className="flex flex-wrap items-center gap-2"><EstadoChip e="te_toca" />{x.de && <span className="text-xs text-[var(--text-tertiary)]">Para: {x.de}</span>}{nuevo && <NewBadge />}</p>
+      <h3 className="mt-2 text-2xl font-normal leading-tight tracking-tight text-[var(--text-primary)] break-words sm:text-[30px]">{x.t.titulo}</h3>
+      <div className="mt-2"><TaskRow t={x.t} sinTitulo grande {...tp} /></div>
+    </div>
+  );
+}
+
 /**
  * Una carta: lo que le pedimos (con "Terminé") y lo que le devolvemos, juntos.
  * Si la carta es de una sola cosa, el título ya es esa tarea o esa entrega.
@@ -1278,6 +1306,7 @@ function TaskRow({ t, sinTitulo, grande, today, uploadUrl, uploadFor, sending, r
                 {subir && <a href={subir} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] ${btn}`}><Paperclip className="w-4 h-4" />Subir a {carpetaLabel(t)}</a>}
               </div>
             )}
+            {readOnly && delEstudio && <p className="mt-2 text-xs text-[var(--text-tertiary)]">Vista previa: «Terminé» lo toca el estudio desde su portal.</p>}
           </>
         )}
       </div>

@@ -1,10 +1,10 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
 import { shrinkLogo } from '../utils/logoImage';
 import { AgendaMeeting, AgendaTask, Project } from '../types';
 import { newItemId } from '../panels/model';
 import {
-  APPROVAL_CHANNELS, CLIENTE_ID_RE, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, PAF_TASK_STATE_LABEL, PRESENCIA_HITOS,
+  CLIENTE_ID_RE, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, PRESENCIA_HITOS,
   accessHost, accessIssue, buildPedidoAlta, accesosDelAlta, approveTask, deshacerAprobacion, hitosDe, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, defaultAccessName, normalizeLinkInput, draftAccesos, emptyPortalDraft, nextMeeting, normalizeEmails, portalDirty, portalFromProject, portalGoals, reopenTask, safeHttpsUrl, whatsappDigits,
   missingTemplateTasks, PAF_STAGE_TEMPLATES, suggestedChannel, type PafDelivery, type PafDeliveryState, type PafPedidoAlta, type PafResponsable, type PafPortalDoc, type PafPortalDraft, type PafTask, type PafTaskState,
 } from '../portal/model';
@@ -31,6 +31,7 @@ import { PafBibliotecaPanel } from './PafBibliotecaPanel';
 import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
 import { conHistorial } from '../portal/historial';
+import { avisoPedido } from '../portal/pedidos';
 import { pasoAhora } from '../portal/camino';
 import { saveRecurso } from '../biblioteca/store';
 import { formatWhatsAppUrl } from '../utils/contact';
@@ -43,12 +44,6 @@ import { NumerosEditor, PortalLinksEditor, PortalSectionsToggles } from './PafPo
 const PortalPreviewScreen = lazy(() => import('../views/PafPortalView').then((m) => ({ default: m.PortalPreviewScreen })));
 
 const input = 'w-full rounded-xl bg-[var(--bg-app)] border border-[var(--border-subtle)] px-3 py-2 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:border-[var(--border-strong)] focus:outline-none';
-const STATE_STYLE: Record<PafTaskState, string> = {
-  borrador: 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]',
-  habilitada: 'bg-sky-500/15 text-[var(--semantic-indigo)]',
-  enviada: 'bg-amber-400/15 text-[var(--semantic-amber)]',
-  aprobada: 'bg-emerald-500/15 text-[var(--semantic-green)]',
-};
 
 type Props = {
   project: Project;
@@ -64,13 +59,15 @@ type Props = {
   showAlta?: boolean;
 };
 
-type Section = 'plan' | 'inicio' | 'tareas' | 'reuniones' | 'entregas' | 'archivos' | 'ajustes';
+type Section = 'ahora' | 'plan' | 'reuniones' | 'entregas' | 'portal' | 'ajustes';
+/** Las secciones de antes (guardadas en este navegador) → las de ahora */
+const SECCION_VIEJA: Record<string, Section> = { inicio: 'portal', tareas: 'ahora', archivos: 'portal' };
 type Adding = null | 'biblioteca' | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
 
 /** Las 6 acciones de todos los días, en una fila (diseño dic 2026). Cada una abre su formulario. */
 const ACCIONES: { id: Exclude<Adding, null>; label: string; glifo: string; color: string; section?: Section }[] = [
-  { id: 'bloque', label: 'Al portal', glifo: '▦', color: '#F2F1EE', section: 'inicio' },
-  { id: 'tarea', label: 'Pedirle algo', glifo: '✓', color: '#9FD0FF', section: 'tareas' },
+  { id: 'bloque', label: 'Al portal', glifo: '▦', color: '#F2F1EE', section: 'portal' },
+  { id: 'tarea', label: 'Pedirle algo', glifo: '✓', color: '#9FD0FF', section: 'ahora' },
   { id: 'biblioteca', label: 'De la Biblioteca', glifo: '❏', color: '#FF8A3D' },
   { id: 'entrega', label: 'Entregarle', glifo: '↓', color: '#3DD68C', section: 'entregas' },
   { id: 'reunion', label: 'Reunión', glifo: '◷', color: '#C9C3FF', section: 'reuniones' },
@@ -78,20 +75,19 @@ const ACCIONES: { id: Exclude<Adding, null>; label: string; glifo: string; color
 ];
 /** Lo de menos uso, en una fila chica */
 const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; section: Section }[] = [
-  { id: 'anuncio', label: 'Aviso fijado', icon: Megaphone, section: 'inicio' },
-  { id: 'acceso', label: 'Acceso', icon: Link2, section: 'archivos' },
-  { id: 'semana', label: 'Foco semanal', icon: Target, section: 'inicio' },
-  { id: 'reporte', label: 'Reporte del viernes', icon: FileText, section: 'inicio' },
+  { id: 'anuncio', label: 'Aviso fijado', icon: Megaphone, section: 'portal' },
+  { id: 'acceso', label: 'Acceso', icon: Link2, section: 'portal' },
+  { id: 'semana', label: 'Foco semanal', icon: Target, section: 'portal' },
+  { id: 'reporte', label: 'Reporte del viernes', icon: FileText, section: 'portal' },
 ];
 
 const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hint: string }> = {
-  plan: { label: 'Plan', icon: Route, hint: 'El recorrido de Presencia: temas por hito, checklist y lo que sigue.' },
-  inicio: { label: 'Inicio', icon: Home, hint: 'Avance, foco de la semana y anuncios: lo primero que ve.' },
-  tareas: { label: 'Tareas', icon: ListChecks, hint: 'Lo que necesitás de tu cliente. Las ocultas no las ve hasta que las habilitás.' },
-  reuniones: { label: 'Reuniones', icon: CalendarDays, hint: 'Agendar, mover y anotar acuerdos. Todo pasa a tu Google Calendar.' },
-  entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Si la dejás visible, la ve en su portal apenas la guardás.' },
-  archivos: { label: 'Archivos', icon: FolderOpen, hint: 'Accesos directos con ícono: Drive, calendario de contenido, su web…' },
-  ajustes: { label: 'Ajustes', icon: Settings2, hint: 'Qué ve tu cliente, marca, quién entra, tu WhatsApp y el alta.' },
+  ahora: { label: 'Tareas', icon: ListChecks, hint: 'Todo lo que le pediste, por cómo está. Un botón por tarea; lo demás, en «Más».' },
+  plan: { label: 'Plan', icon: Route, hint: 'Los temas del método, con su checklist y sus hitos.' },
+  reuniones: { label: 'Reuniones', icon: CalendarDays, hint: 'Agendar, mover y anotar lo que acordaron.' },
+  entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Visible = lo ve en su portal.' },
+  portal: { label: 'Su portal', icon: Home, hint: 'Lo que ve al entrar: aviso, semana, números, reporte y accesos.' },
+  ajustes: { label: 'Ajustes', icon: Settings2, hint: 'Pausa, qué ve, marca, quién entra y el alta.' },
 };
 
 /**
@@ -102,9 +98,10 @@ const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hi
 export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProject, onAddMeeting, onUpdateMeeting, onToggleMeeting, onDeleteMeeting, onAddTask, showAlta = true }) => {
   const [section, setSectionState] = useState<Section>(() => {
     try {
-      const s = (localStorage.getItem('paf_panel_seccion') as Section) || (showAlta ? 'plan' : 'inicio');
-      return s === 'plan' && !showAlta ? 'inicio' : s;
-    } catch { return showAlta ? 'plan' : 'inicio'; }
+      const guardada = localStorage.getItem('paf_panel_seccion') || 'ahora';
+      const s = SECCION_VIEJA[guardada] || (guardada in SECTION_INFO ? guardada as Section : 'ahora');
+      return s === 'plan' && !showAlta ? 'ahora' : s;
+    } catch { return 'ahora'; }
   });
   const setSection = (s: Section) => { setSectionState(s); try { localStorage.setItem('paf_panel_seccion', s); } catch { /* sin almacenamiento */ } };
   const [adding, setAdding] = useState<Adding>(null);
@@ -153,11 +150,9 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const ir = (s: Section) => { setSection(s); setAdding(null); requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
 
   const counts: Partial<Record<Section, number>> = {
-    inicio: toReview.length || undefined,
-    tareas: work.tasks.filter((t) => t.estado === 'habilitada').length || undefined,
+    ahora: toReview.length || undefined,
     reuniones: upcoming || undefined,
     entregas: work.deliveries.length || undefined,
-    archivos: accesos.length || undefined,
   };
   const info = SECTION_INFO[section];
   const Icon = info.icon;
@@ -203,33 +198,32 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
 
       {/* Quién mueve: le toca al estudio, nos toca, listo */}
-      <PafCarriles project={project} onIr={ir} />
+      <PafCarriles project={project} onIr={(d) => ir(SECCION_VIEJA[d] || (d as Section))} />
 
       <div className={`grid items-start gap-4 ${ancho && celuAlLado ? 'grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
       {/* Secciones del portal */}
       <div ref={sectionRef} className="cd-card scroll-mt-24 overflow-hidden">
-        <nav className="grid grid-cols-3 sm:flex sm:overflow-x-auto no-scrollbar border-b border-[var(--border-subtle)] bg-[var(--bg-app)]/50" aria-label="Secciones">
+        <nav className="flex gap-1.5 overflow-x-auto no-scrollbar border-b border-[var(--border-subtle)] p-2" aria-label="Secciones">
           {(Object.keys(SECTION_INFO) as Section[]).filter((s) => s !== 'plan' || showAlta).map((s) => {
             const SIcon = SECTION_INFO[s].icon;
             const on = section === s;
             return (
               <button key={s} type="button" onClick={() => { setSection(s); setAdding(null); }} aria-current={on ? 'page' : undefined}
-                className={`relative flex shrink-0 items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 text-xs font-semibold transition ${on ? 'text-[var(--text-primary)]' : 'text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]'}`}>
-                <SIcon className="w-3.5 h-3.5" />{SECTION_INFO[s].label}
-                {counts[s] ? <span className={`rounded-full px-1.5 text-[10px] tabular-nums ${s === 'inicio' ? 'bg-amber-400/20 text-[var(--semantic-amber)]' : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'}`}>{counts[s]}</span> : null}
-                {on && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--solid-contrast-bg)]" aria-hidden />}
+                className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition ${on ? 'bg-[var(--text-primary)] text-[var(--bg-surface)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'}`}>
+                <SIcon className="h-4 w-4" />{SECTION_INFO[s].label}
+                {counts[s] ? <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${s === 'ahora' ? 'bg-amber-400 text-zinc-900' : on ? 'bg-[var(--bg-surface)]/20' : 'bg-[var(--bg-surface-muted)]'}`}>{counts[s]}</span> : null}
               </button>
             );
           })}
         </nav>
 
-        <div className="p-3 sm:p-4 space-y-5">
-          <p className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]"><Icon className="w-3.5 h-3.5 shrink-0" />{info.hint}</p>
+        <div className="p-3 sm:p-5 space-y-4">
+          <p className="flex items-center gap-2 text-xs text-[var(--text-tertiary)]"><Icon className="w-3.5 h-3.5 shrink-0" />{info.hint}</p>
 
           {section === 'plan' && (
             <PafPlanSection project={project} meetings={meetings} onUpdateProject={onUpdateProject} onAddTask={onAddTask}
               onAgendar={(t) => { setSugerida(t); setSection('reuniones'); setAdding('reunion'); requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}
-              onVer={(s) => setSection(s)}
+              onVer={(s) => setSection(s === 'tareas' ? 'ahora' : s)}
               onConfirmarHito={(n, evidencia, etapa) => {
                 const titulos = hitosDe('presencia', etapa);
                 const pafHitos = confirmarHito(project.pafHitos || [], n, evidencia, etapa);
@@ -249,14 +243,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
               }} />
           )}
 
-          {section === 'inicio' && (
+          {section === 'portal' && (
             <>
-              {showAlta && <AltaStatus pedido={portal.pedido} carpeta={project.pafDrive?.carpetaCompartida} />}
-              {toReview.length > 0 && (
-                <Card title={`Para revisar (${toReview.length})`} hint="Avisó que las terminó. Aprobá o volvé a habilitar." tone="amber">
-                  <TaskList tasks={toReview} work={work} />
-                </Card>
-              )}
 
               <Card id="paf-portal" title="Su portal" hint="Un aviso va arriba de todo. Abajo, links, videos, archivos, textos y lo que le habilitás de la Biblioteca. El ojo muestra u oculta; las flechas ordenan." action={adding !== 'bloque' && <SmallButton onClick={() => setAdding('bloque')}>+ Al portal</SmallButton>}>
                 <div className="space-y-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.03] p-2">
@@ -298,16 +286,10 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
             </>
           )}
 
-          {section === 'tareas' && (
+          {section === 'ahora' && (
             <>
-              <Card id="paf-tareas" title="Lo que necesitamos de vos" action={adding !== 'tarea' && <SmallButton onClick={() => setAdding('tarea')}>+ Tarea</SmallButton>}>
-                {adding === 'tarea' && <AddTask work={work} onDone={done} />}
-                {toReview.length > 0 && <TaskList tasks={toReview} work={work} />}
-                {work.tasks.some((t) => t.estado !== 'enviada' && t.estado !== 'aprobada') && <TaskList tasks={work.tasks.filter((t) => t.estado !== 'enviada' && t.estado !== 'aprobada')} work={work} />}
-                {!work.tasks.length && adding !== 'tarea' && <Empty>Sin tareas todavía.</Empty>}
-                <Hechas tasks={work.tasks.filter((t) => t.estado === 'aprobada')} work={work} />
-              </Card>
-              {showAlta && <p className="text-[11px] text-[var(--text-tertiary)]">Las tareas de cada tema del método se cargan desde <button type="button" onClick={() => setSection('plan')} className="font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Plan → Empezar tema</button>.</p>}
+              {showAlta && <AltaStatus pedido={portal.pedido} carpeta={project.pafDrive?.carpetaCompartida} />}
+              <TareasAhora work={work} adding={adding === 'tarea'} onAdding={(o) => setAdding(o ? 'tarea' : null)} />
             </>
           )}
 
@@ -325,12 +307,12 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
             </Card>
           )}
 
-          {section === 'archivos' && (
+          {section === 'portal' && (
             <Card id="paf-accesos" title="Accesos" hint="Pegá el link: el https, el nombre y el ícono se completan solos. La carpeta interna y la ficha nunca se publican.">
               <AccessEditor items={accesos} privados={portal.privados} startAdding={adding === 'acceso'} onChange={(list) => { portal.set({ accesos: list }); }} />
             </Card>
           )}
-          {section === 'archivos' && (
+          {section === 'portal' && (
             <Card title="Bienvenida, contenido y materiales" hint="Botones directos: el cliente no tiene que buscar en Drive.">
               <PortalLinksEditor draft={portal.draft} onChange={portal.set} />
             </Card>
@@ -394,11 +376,11 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
 /** Bloque de una sección: título, ayuda corta y la acción a la derecha */
 function Card({ id, title, hint, action, tone, children }: { id?: string; title: string; hint?: string; action?: React.ReactNode; tone?: 'amber'; children: React.ReactNode }) {
   return (
-    <section id={id} className={`scroll-mt-24 rounded-2xl border p-3.5 space-y-2.5 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]'}`}>
-      <div className="flex items-start gap-2">
+    <section id={id} className={`scroll-mt-24 rounded-[20px] border p-4 sm:p-5 space-y-3 ${tone === 'amber' ? 'border-amber-400/30 bg-amber-400/[0.04]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'}`}>
+      <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
-          <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">{title}</h3>
-          {hint && <p className="text-[11px] text-[var(--text-tertiary)]">{hint}</p>}
+          <h3 className="font-display text-[17px] font-bold leading-tight text-[var(--text-primary)]">{title}</h3>
+          {hint && <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-tertiary)]" title={hint}>{hint}</p>}
         </div>
         {action}
       </div>
@@ -408,7 +390,7 @@ function Card({ id, title, hint, action, tone, children }: { id?: string; title:
 }
 
 function SmallButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className="shrink-0 rounded-full border border-[var(--border-strong)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]">{children}</button>;
+  return <button type="button" onClick={onClick} className="inline-flex h-9 shrink-0 items-center rounded-xl border border-[var(--border-strong)] px-3.5 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">{children}</button>;
 }
 
 /** Pausa acordada: su portal dice "en pausa" y no le muestra pendientes. Nada se borra. */
@@ -426,20 +408,6 @@ function PausaCard({ pausa, onChange }: { pausa?: PafPortalDraft['pausa']; onCha
           : <SmallButton onClick={() => onChange({ desde: hoy, ...(hasta ? { hasta } : {}) })}>Pausar</SmallButton>}
       </div>
     </Card>
-  );
-}
-
-/** Las tareas aprobadas quedan plegadas: «Ver N hechas» */
-function Hechas({ tasks, work }: { tasks: PafTask[]; work: ReturnType<typeof usePafWork> }) {
-  const [ver, setVer] = useState(false);
-  if (!tasks.length) return null;
-  return (
-    <div>
-      <button type="button" onClick={() => setVer((v) => !v)} aria-expanded={ver} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-        <Check className="h-3.5 w-3.5 text-[#3DD68C]" />{ver ? 'Ocultar las hechas' : `Ver ${tasks.length} hecha${tasks.length === 1 ? '' : 's'} · se pueden volver a mostrar`}
-      </button>
-      {ver && <div className="mt-2"><TaskList tasks={tasks} work={work} /></div>}
-    </div>
   );
 }
 
@@ -914,74 +882,150 @@ function CartaSelect({ item, tipo, work, onChange }: { item: { id: string; titul
   );
 }
 
-function TaskList({ tasks, work }: { tasks: PafTask[]; work: Work }) {
-  return <ul className="space-y-1.5">{tasks.map((t) => <TaskItem key={t.id} t={t} work={work} />)}</ul>;
+const ESTADO_TAREA: Record<PafTaskState, { label: string; dot: string }> = {
+  borrador: { label: 'Sin mandar', dot: 'var(--text-tertiary)' },
+  habilitada: { label: 'La tiene', dot: '#5AA9FF' },
+  enviada: { label: 'Dice que terminó', dot: '#F5B942' },
+  aprobada: { label: 'Lista', dot: '#3DD68C' },
+};
+const ddmm = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+const btnFuerte = 'inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold';
+const btnSuave = 'inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3 text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]';
+
+/**
+ * Las tareas del cliente, agrupadas por cómo están (diseño del 05/12/2026): lo que dice que terminó
+ * arriba, después lo que tiene, lo que no le mandaste y lo listo (plegado).
+ */
+function TareasAhora({ work, adding, onAdding }: { work: Work; adding: boolean; onAdding: (o: boolean) => void }) {
+  const today = new Date().toLocaleDateString('en-CA');
+  const paso = pasoAhora(work.project);
+  const deAntes = (t: PafTask) => !!(t.tema && paso?.tema && t.tema !== paso.tema);
+  const t = work.tasks;
+  const revisar = t.filter((x) => x.estado === 'enviada');
+  const laTiene = t.filter((x) => x.estado === 'habilitada').sort((a, b) => {
+    const r = (x: PafTask) => (x.fecha && x.fecha < today ? 0 : x.prioritaria ? 1 : x.fecha ? 2 : 3);
+    return r(a) - r(b) || (a.fecha || '').localeCompare(b.fecha || '');
+  });
+  const sinMandar = t.filter((x) => x.estado === 'borrador');
+  const listas = t.filter((x) => x.estado === 'aprobada').sort((a, b) => (b.aprobacion?.fecha || '').localeCompare(a.aprobacion?.fecha || ''));
+  const item = (x: PafTask) => <TaskItem key={x.id} t={x} work={work} deAntes={deAntes(x)} />;
+  return (
+    <div id="paf-tareas" className="scroll-mt-24 space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 font-display text-xl font-bold text-[var(--text-primary)]">Lo que le pediste</p>
+        <button type="button" onClick={() => onAdding(!adding)} aria-expanded={adding} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)]`}><Plus className="h-4 w-4" />Pedirle algo</button>
+      </div>
+      {adding && <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"><AddTask work={work} onDone={() => onAdding(false)} /></div>}
+      {!t.length && !adding && <Empty>Todavía no le pediste nada. Lo del método lo mandás desde «Lo que le pedís», arriba; lo suelto, con «Pedirle algo».</Empty>}
+      <Grupo titulo="Dice que terminó" n={revisar.length} color="#F5B942">{revisar.map(item)}</Grupo>
+      <Grupo titulo="La tiene" n={laTiene.length} color="#5AA9FF">{laTiene.map(item)}</Grupo>
+      <Grupo titulo="Sin mandar" n={sinMandar.length} color="var(--text-tertiary)" plegado>{sinMandar.map(item)}</Grupo>
+      <Grupo titulo="Listas" n={listas.length} color="#3DD68C" plegado nota="Si aprobaste una sin querer, «Volver a mostrársela».">{listas.map(item)}</Grupo>
+      {work.error && <p role="alert" className="text-xs text-[var(--semantic-red)]">{work.error}</p>}
+    </div>
+  );
 }
 
-function TaskItem({ t, work }: { t: PafTask; work: Work }) {
-  const [canal, setCanal] = useState(work.channel);
+function Grupo({ titulo, n, color, plegado, nota, children }: { titulo: string; n: number; color: string; plegado?: boolean; nota?: string; children: React.ReactNode }) {
+  const [abierto, setAbierto] = useState(!plegado);
+  if (!n) return null;
+  return (
+    <section className="space-y-2">
+      <button type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} className="flex w-full items-center gap-2 text-left">
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />
+        <span className="text-sm font-bold text-[var(--text-primary)]">{titulo}</span>
+        <span className="rounded-full bg-[var(--bg-surface-muted)] px-2 text-xs font-semibold tabular-nums text-[var(--text-secondary)]">{n}</span>
+        {nota && abierto && <span className="text-xs text-[var(--text-tertiary)]">{nota}</span>}
+        <ChevronDown className={`ml-auto h-4 w-4 text-[var(--text-tertiary)] transition ${abierto ? 'rotate-180' : ''}`} />
+      </button>
+      {abierto && <ul className="space-y-2">{children}</ul>}
+    </section>
+  );
+}
+
+/** Una tarea: qué es y cómo está en una línea, el botón que la mueve y el resto en «Más» */
+function TaskItem({ t, work, deAntes }: { t: PafTask; work: Work; deAntes?: boolean }) {
+  const [mas, setMas] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [editing, setEditing] = useState(false);
   const [f, setF] = useState({ titulo: t.titulo, paraQue: t.paraQue || '', detalle: t.detalle || '', fecha: t.fecha || '' });
-  const canApprove = t.estado === 'habilitada' || t.estado === 'enviada';
-  const canReopen = t.estado === 'enviada' || t.estado === 'aprobada';
+  const today = new Date().toLocaleDateString('en-CA');
+  const atrasada = t.estado === 'habilitada' && !!t.fecha && t.fecha < today;
+  const e = ESTADO_TAREA[t.estado];
+  const wa = work.telefono ? formatWhatsAppUrl(work.telefono, avisoPedido(work.contacto, [t], `${window.location.origin}/portal`)) : '';
+  const aprobar = () => {
+    if (t.estado === 'habilitada' && !window.confirm(`El estudio todavía no avisó que terminó «${t.titulo}». ¿La marcás lista igual?`)) return;
+    hapticFeedback.success();
+    work.approve(t.id, t.avisoEn ? 'Portal' : 'WhatsApp');
+  };
+  const meta = [
+    atrasada ? <span key="a" className="font-semibold text-[var(--semantic-red)]">Atrasada · era para el {ddmm(t.fecha)}</span> : t.fecha && t.estado !== 'aprobada' ? `Para el ${ddmm(t.fecha)}` : null,
+    t.tema ? temaPorId(t.tema).titulo : 'Suelta',
+    deAntes && t.estado !== 'aprobada' ? <span key="d" className="text-[var(--semantic-amber)]">quedó de antes</span> : null,
+    t.responsable && t.responsable !== 'estudio' ? `La hace ${PAF_RESPONSABLE_LABEL[t.responsable]}` : null,
+    t.prioritaria && t.estado === 'habilitada' ? <span key="p" className="text-[var(--semantic-amber)]">★ va primero</span> : null,
+    t.estado === 'enviada' && t.avisoEn ? `avisó el ${ddmm(t.avisoEn)}` : null,
+    t.estado === 'aprobada' && t.aprobacion ? `aprobada el ${ddmm(t.aprobacion.fecha)}` : null,
+  ].filter(Boolean);
 
   return (
-    <li className="rounded-lg border border-[var(--border-subtle)] p-2.5 space-y-2">
-      <div className="flex items-start gap-2">
-        <span className="flex-1 min-w-0 text-xs text-[var(--text-primary)]">
-          <span className="font-semibold">{t.titulo}</span>{t.fecha && <span className="text-[var(--text-tertiary)]"> · {t.fecha}</span>}
-          {t.paraQue && <span className="block text-[11px] text-[var(--text-secondary)]"><span className="text-[var(--text-tertiary)]">Para qué: </span>{t.paraQue}</span>}
-          {t.detalle && <span className="block text-[11px] text-[var(--text-secondary)]">{t.detalle}</span>}
-          <span className="block text-[10px] text-[var(--text-tertiary)]">Hace: {PAF_RESPONSABLE_LABEL[t.responsable || 'estudio']}{t.tema && <span className="ml-2">· {temaPorId(t.tema).titulo}</span>}{t.prioritaria && <span className="ml-2 text-[var(--semantic-amber)]">★ Va primero en su portal</span>}</span>
-          {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className="block text-[10px] text-[var(--semantic-indigo)] truncate">{t.link}</a>}
-          {t.pideArchivos && <span className="block text-[10px] text-[var(--text-tertiary)]">Pide archivos · link a Materiales</span>}
-          {t.motivo && t.estado === 'habilitada' && <span className="block text-[10px] text-[var(--semantic-indigo)]">Reabierta: {t.motivo}</span>}
-          {t.aprobacion && <span className="block text-[10px] text-[var(--semantic-green)]">Aprobada el {t.aprobacion.fecha.slice(0, 10)} por {t.aprobacion.canal}</span>}
-          {t.estado === 'enviada' && t.avisoEn && <span className="block text-[10px] text-[var(--semantic-amber)]">Avisó que terminó el {t.avisoEn.slice(0, 10)}</span>}
-        </span>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${t.estado === 'habilitada' && t.motivo ? 'bg-amber-400/15 text-[var(--semantic-amber)]' : STATE_STYLE[t.estado]}`}>{t.estado === 'habilitada' && t.motivo ? 'Requiere ajustes' : PAF_TASK_STATE_LABEL[t.estado]}</span>
+    <li className={`rounded-2xl border bg-[var(--bg-surface)] p-3.5 ${t.estado === 'enviada' ? 'border-amber-400/40' : 'border-[var(--border-subtle)]'}`}>
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: atrasada ? 'var(--semantic-red)' : e.dot }} title={e.label} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className={`text-[15px] font-medium leading-snug ${t.estado === 'aprobada' ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'}`}>{t.titulo}</p>
+          <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-[var(--text-tertiary)]">
+            <span className="sr-only">{e.label}</span>
+            {meta.map((m, i) => <React.Fragment key={i}>{i > 0 && <span aria-hidden>·</span>}{m}</React.Fragment>)}
+          </p>
+          {t.motivo && t.estado === 'habilitada' && <p className="mt-1 text-xs text-[var(--semantic-indigo)]">Ajustes que le pediste: {t.motivo}</p>}
+        </div>
+        {!editing && !reopening && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {t.estado === 'borrador' && <button type="button" onClick={() => work.enable(t.id)} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)]`}>Mandárselo</button>}
+            {t.estado === 'habilitada' && wa && <a href={wa} target="_blank" rel="noopener noreferrer" className={btnSuave}><MessageCircle className="h-4 w-4" />Recordárselo</a>}
+            {t.estado === 'enviada' && <>
+              <button type="button" onClick={aprobar} className={`${btnFuerte} bg-emerald-500 text-zinc-900`}><Check className="h-4 w-4" />Aprobar</button>
+              <button type="button" onClick={() => setReopening(true)} className={btnSuave}>Pedir ajustes</button>
+            </>}
+            {t.estado === 'aprobada' && <button type="button" onClick={() => work.unapprove(t.id)} title="La aprobaste sin querer: vuelve a su portal como estaba" className={btnSuave}><Undo2 className="h-4 w-4" />Volver a mostrársela</button>}
+            <button type="button" onClick={() => setMas((v) => !v)} aria-expanded={mas} className="inline-flex h-9 items-center rounded-xl px-2.5 text-[13px] font-semibold text-[var(--text-tertiary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]">Más<ChevronDown className={`ml-0.5 h-3.5 w-3.5 transition ${mas ? 'rotate-180' : ''}`} /></button>
+          </div>
+        )}
       </div>
 
-      {editing ? (
-        <div className="space-y-1.5">
-          <input autoFocus className={input} value={f.titulo} placeholder="Qué tiene que hacer" onChange={(e) => setF({ ...f, titulo: e.target.value })} />
-          <input className={input} value={f.paraQue} placeholder="Para qué sirve (lo ve el cliente)" onChange={(e) => setF({ ...f, paraQue: e.target.value })} />
-          <textarea className={`${input} min-h-[64px]`} value={f.detalle} placeholder="Cómo hacerla (opcional)" onChange={(e) => setF({ ...f, detalle: e.target.value })} />
+      {editing && (
+        <div className="mt-3 space-y-1.5">
+          <input autoFocus className={input} value={f.titulo} placeholder="Qué tiene que hacer" onChange={(ev) => setF({ ...f, titulo: ev.target.value })} />
+          <input className={input} value={f.paraQue} placeholder="Para qué sirve (lo ve el cliente)" onChange={(ev) => setF({ ...f, paraQue: ev.target.value })} />
+          <textarea className={`${input} min-h-[64px]`} value={f.detalle} placeholder="Cómo hacerla (opcional)" onChange={(ev) => setF({ ...f, detalle: ev.target.value })} />
           <div className="flex flex-wrap items-center gap-2">
-            <input type="date" className={`${input} w-40`} value={f.fecha} aria-label="Para cuándo" onChange={(e) => setF({ ...f, fecha: e.target.value })} />
-            <button type="button" disabled={!f.titulo.trim()} onClick={() => { work.edit(t.id, { titulo: f.titulo.trim(), paraQue: f.paraQue.trim(), detalle: f.detalle.trim(), fecha: f.fecha }); setEditing(false); }} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1 text-[11px] font-bold disabled:opacity-50">Guardar</button>
-            <button type="button" onClick={() => setEditing(false)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
+            <input type="date" className={`${input} w-40`} value={f.fecha} aria-label="Para cuándo" onChange={(ev) => setF({ ...f, fecha: ev.target.value })} />
+            <button type="button" disabled={!f.titulo.trim()} onClick={() => { work.edit(t.id, { titulo: f.titulo.trim(), paraQue: f.paraQue.trim(), detalle: f.detalle.trim(), fecha: f.fecha }); setEditing(false); }} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)] disabled:opacity-40`}>Guardar</button>
+            <button type="button" onClick={() => setEditing(false)} className={btnSuave}>Cancelar</button>
           </div>
         </div>
-      ) : reopening ? (
-        <div className="space-y-1.5">
-          <input autoFocus className={input} maxLength={140} value={motivo} placeholder="Qué ajustar (lo ve el estudio). Ej: faltan las fotos de la obra Belgrano" onChange={(e) => setMotivo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && motivo.trim() && (work.reopen(t.id, motivo), setReopening(false))} />
-          <div className="flex gap-2">
-            <button type="button" disabled={!motivo.trim()} onClick={() => { work.reopen(t.id, motivo); setReopening(false); setMotivo(''); }} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1 text-[11px] font-bold disabled:opacity-50">Pedir ajustes</button>
-            <button type="button" onClick={() => setReopening(false)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-          {t.estado === 'borrador' && <button type="button" onClick={() => work.enable(t.id)} className="rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1">Habilitar</button>}
-          {(t.estado === 'borrador' || t.estado === 'habilitada') && <button type="button" onClick={() => { setF({ titulo: t.titulo, paraQue: t.paraQue || '', detalle: t.detalle || '', fecha: t.fecha || '' }); setEditing(true); }} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">Editar</button>}
-          {t.estado === 'habilitada' && <button type="button" onClick={() => work.hide(t.id)} className="rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1">Ocultar</button>}
-          {t.estado === 'habilitada' && <button type="button" onClick={() => work.togglePrioritaria(t.id)} title="Su carta es la primera que ve en «Ahora»" className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 ${t.prioritaria ? 'bg-amber-400/15 text-[var(--semantic-amber)]' : 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]'}`}><Star className="w-3 h-3" />{t.prioritaria ? 'Va primero' : 'Ponerla primero'}</button>}
-          {canApprove && t.estado === 'enviada' && <span className="text-[10px] font-normal text-[var(--text-tertiary)]">Revisala y confirmá:</span>}
-          {canApprove && (
-            <span className="inline-flex items-center rounded-lg overflow-hidden border border-emerald-500/30">
-              <button type="button" onClick={() => { if (t.estado === 'habilitada' && !window.confirm(`El estudio todavía no avisó que terminó «${t.titulo}». ¿La marcás lista igual?`)) return; hapticFeedback.success(); work.approve(t.id, canal); }} className="inline-flex items-center gap-1 bg-emerald-500/15 text-[var(--semantic-green)] px-2 py-1"><Check className="w-3 h-3" />Completada</button>
-              <select aria-label="Canal de la aprobación" value={canal} onChange={(e) => setCanal(e.target.value)} className="bg-transparent text-[var(--semantic-green)] text-[11px] px-1 py-1 border-l border-emerald-500/30">
-                {APPROVAL_CHANNELS.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </span>
-          )}
-          {t.estado === 'aprobada' && <button type="button" onClick={() => work.unapprove(t.id)} title="La aprobaste sin querer: vuelve a su portal como estaba" className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1"><Undo2 className="w-3 h-3" />Volver a mostrársela</button>}
-          {canReopen && <button type="button" onClick={() => setReopening(true)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1"><Undo2 className="w-3 h-3" />Pedir ajustes</button>}
+      )}
+      {reopening && (
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(ev) => { ev.preventDefault(); if (!motivo.trim()) return; work.reopen(t.id, motivo); setReopening(false); setMotivo(''); }}>
+          <input autoFocus className={`${input} min-w-0 flex-1`} maxLength={140} value={motivo} placeholder="Qué ajustar (lo ve el estudio). Ej: faltan las fotos de Belgrano" onChange={(ev) => setMotivo(ev.target.value)} />
+          <button type="submit" disabled={!motivo.trim()} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)] disabled:opacity-40`}>Pedir ajustes</button>
+          <button type="button" onClick={() => setReopening(false)} className={btnSuave}>Cancelar</button>
+        </form>
+      )}
+
+      {mas && !editing && !reopening && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-3">
+          {(t.paraQue || t.detalle) && <p className="w-full text-xs text-[var(--text-secondary)]">{t.paraQue && <><span className="text-[var(--text-tertiary)]">Para qué: </span>{t.paraQue} </>}{t.detalle}</p>}
+          {t.link && <a href={t.link} target="_blank" rel="noopener noreferrer" className={btnSuave}><ExternalLink className="h-3.5 w-3.5" />Abrir su link</a>}
+          {t.estado !== 'aprobada' && <button type="button" onClick={() => { setF({ titulo: t.titulo, paraQue: t.paraQue || '', detalle: t.detalle || '', fecha: t.fecha || '' }); setEditing(true); setMas(false); }} className={btnSuave}>Editar o cambiar la fecha</button>}
+          {t.estado === 'habilitada' && <button type="button" onClick={() => work.togglePrioritaria(t.id)} className={btnSuave}><Star className="h-3.5 w-3.5" />{t.prioritaria ? 'Que no vaya primero' : 'Que vaya primero'}</button>}
+          {t.estado === 'habilitada' && <button type="button" onClick={aprobar} className={btnSuave}><Check className="h-3.5 w-3.5" />Ya está</button>}
+          {t.estado === 'habilitada' && <button type="button" onClick={() => work.hide(t.id)} className={btnSuave}>Sacársela del portal</button>}
+          {t.estado === 'aprobada' && <button type="button" onClick={() => { setReopening(true); setMas(false); }} className={btnSuave}>Pedir ajustes</button>}
           <CartaSelect item={t} tipo="t" work={work} onChange={(c) => work.setCarta(t.id, c)} />
-          <button type="button" aria-label={`Borrar ${t.titulo}`} onClick={() => window.confirm(`¿Borrar la tarea "${t.titulo}"?`) && work.remove(t.id)} className="ml-auto text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => window.confirm(`¿Borrar la tarea "${t.titulo}"?`) && work.remove(t.id)} className="ml-auto inline-flex h-9 items-center gap-1 rounded-xl px-2.5 text-[13px] font-semibold text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="h-3.5 w-3.5" />Borrar</button>
         </div>
       )}
     </li>

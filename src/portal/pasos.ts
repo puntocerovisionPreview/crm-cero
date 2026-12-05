@@ -128,3 +128,31 @@ export function pasosPorHito(listos: PortalPaso[], etapaActual: Etapa = 'presenc
   }
   return [...grupos.values()].sort((a, b) => a.orden - b.orden).map(({ titulo, pasos }) => ({ titulo, pasos }));
 }
+
+// ---------- Una cosa por vez (diseño del 05/12/2026) ----------
+
+export type CosaDelEstudio =
+  | { tipo: 'tarea'; key: string; titulo: string; t: PafPortalTask; /** Para qué tema es (si va en una carta compartida) */ de?: string }
+  | { tipo: 'revisar'; key: string; titulo: string; c: PortalPaso };
+
+/**
+ * Lo que le toca al estudio, de a una: cada tarea por separado (no escondida adentro de una carta)
+ * y después las devoluciones para revisar. Orden: la que Juan marcó "va primero", las vencidas,
+ * las que tienen fecha (la más cercana primero) y las demás por orden de llegada.
+ */
+export function colaDelEstudio(
+  p: { tareas?: PafPortalTask[]; pasos?: PafPortalPaso[] },
+  cartas: PortalPaso[],
+  avisada: (t: PafPortalTask) => boolean,
+  today: string
+): CosaDelEstudio[] {
+  const defs = new Map((p.pasos || []).map((x) => [x.id, x.titulo]));
+  const tareas = (p.tareas || []).filter((t) => t.estado === 'habilitada' && !avisada(t) && (t.responsable || 'estudio') === 'estudio');
+  const rango = (t: PafPortalTask) => (t.prioritaria ? 0 : t.fecha && t.fecha < today ? 1 : t.fecha ? 2 : 3);
+  const orden = tareas.map((t, i) => ({ t, i })).sort((a, b) =>
+    rango(a.t) - rango(b.t) || (a.t.fecha || '').localeCompare(b.t.fecha || '') || (a.t.habilitadaEn || '').localeCompare(b.t.habilitadaEn || '') || a.i - b.i);
+  return [
+    ...orden.map(({ t }): CosaDelEstudio => ({ tipo: 'tarea', key: `t:${t.id}`, titulo: t.titulo, t, ...(t.paso && defs.get(t.paso) ? { de: defs.get(t.paso) } : {}) })),
+    ...cartas.filter((c) => c.estado === 'revisar').map((c): CosaDelEstudio => ({ tipo: 'revisar', key: `c:${c.id}`, titulo: c.titulo, c })),
+  ];
+}
