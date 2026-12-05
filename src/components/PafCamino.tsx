@@ -63,6 +63,8 @@ export const PafCamino: React.FC<{
   const siguientes = useMemo(() => pasosSiguientes(project, 3), [project]);
   const [selId, setSelId] = useState<string | undefined>(ahora?.id);
   const [abierto, setAbierto] = useState(abiertoDeEntrada);
+  // El mapa de los 15 pasos ocupa mucho: se abre a pedido
+  const [verMapa, setVerMapa] = useState(false);
   const sel = PASOS_CAMINO.find((p) => p.id === selId) || ahora || PASOS_CAMINO[0];
   const [biblio, setBiblio] = useState<Recurso[] | null>(null);
   const [extra, setExtra] = useState('');
@@ -122,14 +124,18 @@ export const PafCamino: React.FC<{
               <span className="text-xs text-[var(--text-tertiary)]">{i === 0 ? 'después' : 'más adelante'}</span>
             </button>
           ))}
+          <button type="button" onClick={() => setVerMapa((v) => !v)} aria-expanded={verMapa}
+            className="mt-auto inline-flex h-10 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]">
+            {verMapa ? 'Ocultar el camino' : `Ver los ${PASOS_CAMINO.length} pasos`}<ChevronDown className={`h-4 w-4 transition ${verMapa ? 'rotate-180' : ''}`} />
+          </button>
         </div>
       </div>
 
       {/* Lo que le pedís en el paso (el de ahora, o el que abriste) */}
-      {(abierto ? sel : ahora) && <PafPedidos project={project} meetings={meetings} onUpdateProject={onUpdateProject} paso={(abierto ? sel : ahora)!} biblio={biblio} esAhora={(abierto ? sel : ahora)!.id === ahora?.id} />}
+      {abierto && <PafPedidos project={project} meetings={meetings} onUpdateProject={onUpdateProject} paso={sel} biblio={biblio} esAhora={sel.id === ahora?.id} />}
 
-      {/* El mapa: una línea por etapa, con flechas */}
-      <div className="cd-card space-y-4 p-4 sm:p-5">
+      {/* El mapa: una línea por etapa, con flechas (a pedido) */}
+      {verMapa && <div className="cd-card space-y-4 p-4 sm:p-5">
         {lineas.map((L) => (
           <div key={L} className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
             <div className="flex flex-row items-baseline gap-2 rounded-2xl px-3 py-2 sm:flex-col sm:gap-1" style={{ background: `${COLOR_ETAPA[L]}1A`, borderLeft: `4px solid ${COLOR_ETAPA[L]}`, color: COLOR_ETAPA[L] }}>
@@ -160,7 +166,7 @@ export const PafCamino: React.FC<{
           </div>
         ))}
         <p className="text-center text-[11px] text-[var(--text-tertiary)]">El orden es una guía: cualquier paso se abre, se salta o se vuelve atrás a mano.</p>
-      </div>
+      </div>}
 
       {/* El paso elegido, abierto */}
       {abierto && (

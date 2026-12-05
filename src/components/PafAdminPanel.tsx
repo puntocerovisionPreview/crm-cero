@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, ChevronDown, Plus, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
 import { shrinkLogo } from '../utils/logoImage';
 import { AgendaMeeting, AgendaTask, Project } from '../types';
 import { newItemId } from '../panels/model';
@@ -32,6 +32,9 @@ import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
 import { conHistorial } from '../portal/historial';
 import { avisoPedido } from '../portal/pedidos';
+import { PafPedidos } from './PafPedidos';
+import { loadBiblioteca } from '../biblioteca/store';
+import type { Recurso } from '../biblioteca/model';
 import { pasoAhora } from '../portal/camino';
 import { saveRecurso } from '../biblioteca/store';
 import { formatWhatsAppUrl } from '../utils/contact';
@@ -65,13 +68,13 @@ const SECCION_VIEJA: Record<string, Section> = { inicio: 'portal', tareas: 'ahor
 type Adding = null | 'biblioteca' | 'bloque' | 'anuncio' | 'tarea' | 'acceso' | 'entrega' | 'reunion' | 'acuerdo' | 'semana' | 'reporte';
 
 /** Las 6 acciones de todos los días, en una fila (diseño dic 2026). Cada una abre su formulario. */
-const ACCIONES: { id: Exclude<Adding, null>; label: string; glifo: string; color: string; section?: Section }[] = [
-  { id: 'bloque', label: 'Al portal', glifo: '▦', color: '#F2F1EE', section: 'portal' },
-  { id: 'tarea', label: 'Pedirle algo', glifo: '✓', color: '#9FD0FF', section: 'ahora' },
-  { id: 'biblioteca', label: 'De la Biblioteca', glifo: '❏', color: '#FF8A3D' },
-  { id: 'entrega', label: 'Entregarle', glifo: '↓', color: '#3DD68C', section: 'entregas' },
-  { id: 'reunion', label: 'Reunión', glifo: '◷', color: '#C9C3FF', section: 'reuniones' },
-  { id: 'acuerdo', label: 'Pegar WhatsApp', glifo: '✎', color: '#7BE3B0', section: 'reuniones' },
+const ACCIONES: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; color: string; section?: Section }[] = [
+  { id: 'tarea', label: 'Pedirle algo', icon: ListChecks, color: '#5AA9FF', section: 'ahora' },
+  { id: 'entrega', label: 'Entregarle', icon: Package, color: '#3DD68C', section: 'entregas' },
+  { id: 'reunion', label: 'Reunión', icon: CalendarPlus, color: '#A99CFF', section: 'reuniones' },
+  { id: 'acuerdo', label: 'Pegar WhatsApp', icon: MessageCircle, color: '#7BE3B0', section: 'reuniones' },
+  { id: 'biblioteca', label: 'De la Biblioteca', icon: BookOpen, color: '#FF8A3D' },
+  { id: 'bloque', label: 'Al portal', icon: LayoutPanelTop, color: '#F2D48A', section: 'portal' },
 ];
 /** Lo de menos uso, en una fila chica */
 const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; section: Section }[] = [
@@ -165,40 +168,38 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       {/* El camino de PAF: el próximo paso, qué les habilitás y las tareas sueltas */}
       {showAlta && <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />}
 
-      {/* Lo de todas las semanas: una línea y sale al portal */}
-      <PafNovedadBox project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
-
-      {/* Acciones: una fila */}
-      <nav aria-label="Acciones" className="grid grid-cols-3 gap-2.5 lg:grid-cols-6">
-        {ACCIONES.map((q) => {
-          const on = adding === q.id;
-          return (
-            <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
-              className="flex h-[76px] flex-col items-center justify-center gap-1.5 rounded-[18px] border text-[13px] font-semibold transition sm:text-sm"
-              style={on ? { background: q.color, borderColor: q.color, color: '#0B0C0F' } : { background: 'var(--bg-surface)', borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}>
-              <span className="text-xl leading-none" style={{ color: on ? '#0B0C0F' : q.color === '#F2F1EE' ? 'var(--text-primary)' : q.color }} aria-hidden>{q.glifo}</span>{q.label}
-            </button>
-          );
-        })}
-      </nav>
-      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Más">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-tertiary)]">Más</span>
-        {MAS.map((q) => {
-          const QIcon = q.icon;
-          const on = adding === q.id;
-          return (
-            <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${on ? 'border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--bg-app)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
-              <QIcon className="h-3.5 w-3.5" />{q.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
-
-      {/* Quién mueve: le toca al estudio, nos toca, listo */}
+      {/* Cómo estamos: le toca al estudio, nos toca, listo */}
       <PafCarriles project={project} onIr={(d) => ir(SECCION_VIEJA[d] || (d as Section))} />
+
+      {/* Hacer algo: contarle una novedad o una de las acciones de todos los días */}
+      <div className="space-y-2.5">
+        <PafNovedadBox project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
+        <nav aria-label="Acciones" className="flex flex-wrap items-center gap-2">
+          {ACCIONES.map((q) => {
+            const on = adding === q.id;
+            const QIcon = q.icon;
+            return (
+              <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
+                className={`inline-flex h-11 items-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition ${on ? 'border-transparent text-zinc-900' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'}`}
+                style={on ? { background: q.color } : undefined}>
+                <QIcon className="h-[18px] w-[18px]" style={on ? undefined : { color: q.color }} aria-hidden />{q.label}
+              </button>
+            );
+          })}
+          <span className="mx-1 hidden h-6 w-px bg-[var(--border-subtle)] sm:block" aria-hidden />
+          {MAS.map((q) => {
+            const QIcon = q.icon;
+            const on = adding === q.id;
+            return (
+              <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${on ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'}`}>
+                <QIcon className="h-3.5 w-3.5" />{q.label}
+              </button>
+            );
+          })}
+        </nav>
+        {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
+      </div>
 
       <div className={`grid items-start gap-4 ${ancho && celuAlLado ? 'grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
       {/* Secciones del portal */}
@@ -289,7 +290,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           {section === 'ahora' && (
             <>
               {showAlta && <AltaStatus pedido={portal.pedido} carpeta={project.pafDrive?.carpetaCompartida} />}
-              <TareasAhora work={work} adding={adding === 'tarea'} onAdding={(o) => setAdding(o ? 'tarea' : null)} />
+              <TareasAhora work={work} meetings={meetings} onUpdateProject={onUpdateProject} adding={adding === 'tarea'} onAdding={(o) => setAdding(o ? 'tarea' : null)} />
             </>
           )}
 
@@ -896,9 +897,11 @@ const btnSuave = 'inline-flex h-9 items-center gap-1.5 rounded-xl border border-
  * Las tareas del cliente, agrupadas por cómo están (diseño del 05/12/2026): lo que dice que terminó
  * arriba, después lo que tiene, lo que no le mandaste y lo listo (plegado).
  */
-function TareasAhora({ work, adding, onAdding }: { work: Work; adding: boolean; onAdding: (o: boolean) => void }) {
+function TareasAhora({ work, meetings, onUpdateProject, adding, onAdding }: { work: Work; meetings: AgendaMeeting[]; onUpdateProject: (id: string, updates: Partial<Project>) => void; adding: boolean; onAdding: (o: boolean) => void }) {
   const today = new Date().toLocaleDateString('en-CA');
   const paso = pasoAhora(work.project);
+  const [biblio, setBiblio] = useState<Recurso[] | null>(null);
+  useEffect(() => { loadBiblioteca().then(setBiblio).catch(() => setBiblio([])); }, []);
   const deAntes = (t: PafTask) => !!(t.tema && paso?.tema && t.tema !== paso.tema);
   const t = work.tasks;
   const revisar = t.filter((x) => x.estado === 'enviada');
@@ -916,6 +919,7 @@ function TareasAhora({ work, adding, onAdding }: { work: Work; adding: boolean; 
         <button type="button" onClick={() => onAdding(!adding)} aria-expanded={adding} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)]`}><Plus className="h-4 w-4" />Pedirle algo</button>
       </div>
       {adding && <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"><AddTask work={work} onDone={() => onAdding(false)} /></div>}
+      {paso && biblio && <PafPedidos project={work.project} meetings={meetings} onUpdateProject={onUpdateProject} paso={paso} biblio={biblio} esAhora soloSinMandar />}
       {!t.length && !adding && <Empty>Todavía no le pediste nada. Lo del método lo mandás desde «Lo que le pedís», arriba; lo suelto, con «Pedirle algo».</Empty>}
       <Grupo titulo="Dice que terminó" n={revisar.length} color="#F5B942">{revisar.map(item)}</Grupo>
       <Grupo titulo="La tiene" n={laTiene.length} color="#5AA9FF">{laTiene.map(item)}</Grupo>

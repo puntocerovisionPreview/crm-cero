@@ -35,7 +35,9 @@ export const PafPedidos: React.FC<{
   biblio: Recurso[] | null;
   /** El paso de ahora: suma lo suelto que sigue abierto */
   esAhora: boolean;
-}> = ({ project, meetings, onUpdateProject, paso, biblio, esAhora }) => {
+  /** En la pestaña Tareas: solo lo del paso que todavía no le mandaste (lo demás ya está en la lista) */
+  soloSinMandar?: boolean;
+}> = ({ project, meetings, onUpdateProject, paso, biblio, esAhora, soloSinMandar }) => {
   const today = new Date().toLocaleDateString('en-CA');
   const pedidos = useMemo(() => pedidosDelPaso(project, paso, biblio || [], today, esAhora), [project, paso, biblio, today, esAhora]);
   const [ajustando, setAjustando] = useState<string | null>(null);
@@ -87,7 +89,28 @@ export const PafPedidos: React.FC<{
   const abiertas = pedidos.filter((x) => x.estado !== 'lista');
   const listas = pedidos.filter((x) => x.estado === 'lista');
   const laTiene = pedidos.filter((x) => x.estado === 'la_tiene');
-  const visibles = verListas ? pedidos : abiertas;
+  const visibles = soloSinMandar ? pedidos.filter((x) => x.estado === 'sin_mandar') : verListas ? pedidos : abiertas;
+
+  if (soloSinMandar) {
+    if (!visibles.length) return null;
+    return (
+      <section aria-label="Para mandar en este paso" className="rounded-2xl border border-dashed border-[var(--border-strong)] p-3.5">
+        <p className="text-sm font-bold text-[var(--text-primary)]">Para mandar en «{paso.titulo}»</p>
+        <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
+          {visibles.map((x) => (
+            <li key={x.key} className="flex flex-wrap items-center gap-3 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium text-[var(--text-primary)]">{x.titulo}</span>
+                <span className="block text-xs text-[var(--text-tertiary)]">{x.origen === 'biblioteca' ? (x.modo === 'ver' ? 'De la Biblioteca · para mirar' : 'De la Biblioteca') : 'Del método'}</span>
+              </span>
+              <button type="button" onClick={() => mandar(x)} className={fuerte}><Send className="h-3.5 w-3.5" />Mandárselo</button>
+            </li>
+          ))}
+        </ul>
+        {error && <p role="alert" className="text-xs text-[var(--semantic-red)]">{error}</p>}
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Lo que le pedís" className="cd-card space-y-3 p-4 sm:p-5">
