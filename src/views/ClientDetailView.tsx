@@ -94,6 +94,8 @@ import { ClientPaymentHabitsCard } from '../components/ClientPaymentHabitsCard';
 import { CuotaDetailView } from './CuotaDetailView';
 import { AgreementEditorView } from './AgreementEditorView';
 import { resolveProjectAgreement } from '../utils/paymentPlans';
+import { cambiarArranque, correrCuotas, cuotasSinCobrar, diasEntre, espejoCuotas, sumarDias } from '../portal/fechas';
+import { conHistorial } from '../portal/historial';
 import { DEFAULT_USD_RATE } from '../utils/currency';
 import { ClientTimeline } from '../components/ClientTimeline';
 import { PafCamino } from '../components/PafCamino';
@@ -620,19 +622,7 @@ export const ClientDetailView: React.FC<Props> = ({
           };
           onUpdateProject(project.id, {
             billingAgreement: updatedAgreement,
-            installments: updatedInstallments.map(u => ({
-              id: u.id,
-              number: u.number,
-              totalInstallments: u.totalInstallments,
-              dueDate: u.dueDate,
-              amount: u.expectedAmount,
-              currency: u.currency,
-              status: u.status === 'pagado_a_tiempo' || u.status === 'pagado_tarde' ? 'cobrado' : (u.status === 'vencido' ? 'atrasado' : 'pendiente'),
-              paid: u.actualPaidAmount >= u.expectedAmount,
-              paidAt: u.paidAt,
-              note: u.title,
-              incomeRecordId: u.incomeRecordId,
-            })),
+            installments: espejoCuotas(updatedInstallments),
           });
         }}
         onDeletePayment={(paymentId) => {
@@ -644,7 +634,8 @@ export const ClientDetailView: React.FC<Props> = ({
 
   const currentSection: FichaSection = fichaSection === 'portal' && !(isPaf || isWebClient) ? 'cliente' : fichaSection;
   const anchoPortal = (isPaf || isWebClient) && currentSection === 'portal';
-  const shownTab: ClientTab = currentSection === 'cobros' ? 'cobros' : activeTab === 'cobros' ? 'resumen' : activeTab;
+  // En PAF no hay Resumen (lo viejo de las 5 etapas): arranca en Tus tareas
+  const shownTab: ClientTab = currentSection === 'cobros' ? 'cobros' : activeTab === 'cobros' || (isPaf && activeTab === 'resumen') ? (isPaf ? 'trabajo' : 'resumen') : activeTab;
 
   // De un vistazo: cuatro números que además te llevan a su parte de la ficha
   const tareasAbiertas = clientTasks.filter((t) => !t.completed);
@@ -823,6 +814,7 @@ export const ClientDetailView: React.FC<Props> = ({
               <section aria-label="Cómo viene" className="space-y-1">
                 <p className="text-xs text-zinc-500">Cómo viene</p>
                 <p className="text-lg font-normal leading-snug tracking-tight text-zinc-100">{fraseComoViene}</p>
+                {isPaf && <ArranqueEditor project={project} incomes={incomes} onUpdateProject={onUpdateProject} />}
               </section>
             )}
           </header>
@@ -840,7 +832,7 @@ export const ClientDetailView: React.FC<Props> = ({
 
           {!anchoPortal && <>
           {/* Una sola próxima acción: lo primero que ves */}
-          {!project.archived && <ProximaAccionCard project={project} onUpdateProject={onUpdateProject} />}
+          {!project.archived && !isPaf && <ProximaAccionCard project={project} onUpdateProject={onUpdateProject} />}
           {/* En el celular esto se abre a pedido, así el scroll es corto */}
           <button type="button" onClick={() => setMasInfo((v) => !v)} aria-expanded={masInfo} className="lg:hidden flex w-full min-h-[44px] items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-4 text-left text-sm text-zinc-200">
             <span>Cómo está y su carpeta{salud.motivos.some((m) => m.nivel === 'riesgo') && <span className="ml-2 inline-block h-2 w-2 rounded-full bg-rose-400 align-middle" aria-label="Hay algo en riesgo" />}</span>
@@ -968,13 +960,17 @@ export const ClientDetailView: React.FC<Props> = ({
           {/* Horizontal Tabs: 5 Unified Tabs per Stage 3 spec: Resumen · Cobros · Trabajo · Notas · Horas */}
           {currentSection === 'cliente' && <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-1.5">
             <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-0.5">
-              {[
+              {(isPaf ? [
+                { id: 'trabajo' as ClientTab, label: `Tus tareas (${clientTasks.filter((t) => !t.completed).length})`, icon: CheckCircle2 },
+                { id: 'historial' as ClientTab, label: 'Historial', icon: History },
+              ] : [
                 { id: 'resumen' as ClientTab, label: 'Resumen', icon: Sparkles },
                 { id: 'historial' as ClientTab, label: 'Historial', icon: History },
                 { id: 'trabajo' as ClientTab, label: `Trabajo (${clientTasks.length + clientMeetings.length})`, icon: CheckCircle2 },
+              ]).concat([
                 { id: 'notas' as ClientTab, label: 'Notas & Links', icon: FileText },
                 { id: 'horas' as ClientTab, label: `Horas (${timeLogs.filter(t => t.projectId === project.id).length})`, icon: Clock },
-              ].map(tab => {
+              ]).map(tab => {
                 const Icon = tab.icon;
                 const isActive = shownTab === tab.id;
                 return (
@@ -1291,6 +1287,8 @@ export const ClientDetailView: React.FC<Props> = ({
                   privacyMode={privacyMode}
                 />
 
+                <CorrerCuotasCard project={project} incomes={incomes} onUpdateProject={onUpdateProject} />
+
                 {/* Actions & Quick Buttons */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2">
@@ -1408,69 +1406,6 @@ export const ClientDetailView: React.FC<Props> = ({
             {/* 3. TRABAJO: 12 Semanas PAF o Entregables Web + Tareas & Reuniones vinculadas */}
             {shownTab === 'trabajo' && (
               <div className="space-y-5 animate-in fade-in duration-150">
-                {isPaf && (
-                  <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-5 space-y-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-sm sm:text-base font-extrabold text-zinc-100 flex items-center gap-2">
-                          <Award className="w-4 h-4 text-[var(--accent)]" />
-                          <span>Las 5 Etapas del Método PAF</span>
-                        </h3>
-                        <p className="text-xs text-zinc-400 mt-0.5">
-                          Diagnóstico, Oferta Irresistible, Contenido, Prospección y Cierre.
-                        </p>
-                      </div>
-
-                      {/* Stage badge selector */}
-                      <select
-                        value={project.pafStage || 'Kick-Off'}
-                        onChange={(e) => {
-                          hapticFeedback.selection();
-                          onUpdateProject(project.id, { pafStage: e.target.value as PafStage });
-                        }}
-                        className="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-1.5 font-bold"
-                      >
-                        {PAF_STAGES.map(stg => (
-                          <option key={stg} value={stg}>{stg}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Visual Stage Progress Stepper */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      {PAF_STAGES.map((stg, index) => {
-                        const currentIndex = (PAF_STAGES as readonly string[]).indexOf(project.pafStage || PAF_STAGES[0]);
-                        const isDone = index < currentIndex;
-                        const isCurrent = index === currentIndex;
-                        return (
-                          <button
-                            key={stg}
-                            type="button"
-                            onClick={() => {
-                              hapticFeedback.selection();
-                              onUpdateProject(project.id, { pafStage: stg });
-                            }}
-                            className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                              isCurrent
-                                ? 'bg-[var(--accent)]/15 border-[var(--accent)] text-white shadow-xs'
-                                : isDone
-                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                                : 'bg-zinc-950/40 border-zinc-800/70 text-zinc-500 hover:text-zinc-300'
-                            }`}
-                          >
-                            <div className="text-[10px] font-mono uppercase tracking-wider mb-1">
-                              Etapa {index + 1}
-                            </div>
-                            <div className="text-xs font-bold leading-tight truncate">
-                              {stg}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
                 {/* Seccion Colapsable 1: Tareas del Cliente */}
                 <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl overflow-hidden">
                   <div
@@ -1592,8 +1527,8 @@ export const ClientDetailView: React.FC<Props> = ({
                   )}
                 </div>
 
-                {/* Seccion Colapsable 2: Sesiones / Reuniones */}
-                <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl overflow-hidden">
+                {/* Seccion Colapsable 2: Sesiones / Reuniones (en PAF viven en Portal › Reuniones) */}
+                {!isPaf && <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl overflow-hidden">
                   <div
                     onClick={() => setTrabajoReunionesOpen(prev => !prev)}
                     className="p-4 flex items-center justify-between cursor-pointer select-none hover:bg-zinc-800/40 transition"
@@ -1684,7 +1619,7 @@ export const ClientDetailView: React.FC<Props> = ({
                       )}
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
             )}
 
@@ -2036,3 +1971,105 @@ export const ClientDetailView: React.FC<Props> = ({
     </div>
   );
 };
+
+/** "Empezamos el …": cambia la semana del programa y, si querés, corre las cuotas sin cobrar */
+function ArranqueEditor({ project, incomes, onUpdateProject }: { project: Project; incomes: IncomeRecord[]; onUpdateProject: (id: string, updates: Partial<Project>) => void }) {
+  const actual = inicioPrograma(project)?.slice(0, 10);
+  const [abierto, setAbierto] = useState(false);
+  const [fecha, setFecha] = useState(actual || getTodayString());
+  const agreement = useMemo(() => (abierto ? resolveProjectAgreement(project, incomes) : null), [abierto, project, incomes]);
+  const sinCobrar = cuotasSinCobrar(agreement);
+  const [correr, setCorrer] = useState(false);
+  const ddmmaa = (d: string) => d.split('-').reverse().join('/');
+  const dias = actual ? diasEntre(actual, fecha) : 0;
+  const guardar = () => {
+    const updates = cambiarArranque(project, actual, fecha, { agreement, correrCuotas: correr });
+    if (!updates.pafStartDate) return;
+    const nota = `Arranque del programa: ${ddmmaa(fecha)}${correr && sinCobrar.length && dias ? ` (cuotas sin cobrar corridas ${dias > 0 ? '+' : ''}${dias} días)` : ''}`;
+    onUpdateProject(project.id, { ...updates, ...conHistorial(project, nota) });
+    hapticFeedback.success();
+    setAbierto(false);
+  };
+  if (!abierto) {
+    return (
+      <button type="button" onClick={() => { setFecha(actual || getTodayString()); setCorrer(false); setAbierto(true); }}
+        className="text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
+        {actual ? `Empezamos el ${ddmmaa(actual)} · cambiar` : 'Poner el día en que empezamos'}
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1 space-y-2 rounded-2xl border border-zinc-700 bg-zinc-900 p-3">
+      <label className="flex flex-wrap items-center gap-2 text-sm text-zinc-200">
+        Empezamos a trabajar el
+        <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100" />
+      </label>
+      <p className="text-xs text-zinc-500">Desde acá se cuentan las semanas (acá, en tu panel y en su portal).</p>
+      {sinCobrar.length > 0 && dias !== 0 && (
+        <label className="flex items-start gap-2 text-xs text-zinc-300">
+          <input type="checkbox" checked={correr} onChange={(e) => setCorrer(e.target.checked)} className="mt-0.5" />
+          <span>Correr también {sinCobrar.length === 1 ? 'la cuota sin cobrar' : `las ${sinCobrar.length} cuotas sin cobrar`} {Math.abs(dias)} días {dias > 0 ? 'para adelante' : 'para atrás'}{' '}
+            <span className="text-zinc-500">({sinCobrar.map((c) => ddmmaa(c.dueDate.slice(0, 10)) + ' → ' + ddmmaa(sumarDias(c.dueDate, dias))).join(', ')})</span>
+          </span>
+        </label>
+      )}
+      <div className="flex gap-2">
+        <button type="button" onClick={guardar} disabled={!/^\d{4}-\d{2}-\d{2}$/.test(fecha)} className="rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-medium text-zinc-950 disabled:opacity-40">Guardar</button>
+        <button type="button" onClick={() => setAbierto(false)} className="rounded-full px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+/** Mover las fechas de cobro sin entrar cuota por cuota: la próxima y, si querés, las que siguen */
+function CorrerCuotasCard({ project, incomes, onUpdateProject }: { project: Project; incomes: IncomeRecord[]; onUpdateProject: (id: string, updates: Partial<Project>) => void }) {
+  const agreement = useMemo(() => resolveProjectAgreement(project, incomes), [project, incomes]);
+  const sinCobrar = cuotasSinCobrar(agreement);
+  const proxima = sinCobrar[0];
+  const [abierto, setAbierto] = useState(false);
+  const [fecha, setFecha] = useState(proxima?.dueDate.slice(0, 10) || '');
+  const [siguientes, setSiguientes] = useState(true);
+  if (!proxima) return null;
+  const ddmm = (d: string) => d.slice(0, 10).split('-').reverse().join('/');
+  const dias = /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? diasEntre(proxima.dueDate, fecha) : 0;
+  const guardar = () => {
+    if (!dias) { setAbierto(false); return; }
+    const { billingAgreement, installments } = correrCuotas(agreement, dias, siguientes ? undefined : proxima.id);
+    const cuantas = siguientes ? sinCobrar.length : 1;
+    onUpdateProject(project.id, {
+      billingAgreement, installments,
+      ...conHistorial(project, `Cobros: ${cuantas === 1 ? `cuota ${proxima.number} pasa al ${ddmm(fecha)}` : `${cuantas} cuotas sin cobrar corridas ${dias > 0 ? '+' : ''}${dias} días (la próxima, al ${ddmm(fecha)})`}`),
+    });
+    hapticFeedback.success();
+    setAbierto(false);
+  };
+  return (
+    <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="flex-1 min-w-[12rem] text-sm text-zinc-200">
+          Próxima cuota: <span className="font-medium">{proxima.title || `Cuota ${proxima.number}`}</span>, vence el {ddmm(proxima.dueDate)}
+          {sinCobrar.length > 1 && <span className="text-zinc-500"> · faltan {sinCobrar.length}</span>}
+        </p>
+        {!abierto && <button type="button" onClick={() => { setFecha(proxima.dueDate.slice(0, 10)); setSiguientes(true); setAbierto(true); }} className="rounded-full border border-zinc-600 px-3.5 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800">Cambiar fechas</button>}
+      </div>
+      {abierto && (
+        <div className="space-y-2">
+          <label className="flex flex-wrap items-center gap-2 text-sm text-zinc-200">
+            La paso al
+            <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100" />
+          </label>
+          {sinCobrar.length > 1 && (
+            <label className="flex items-start gap-2 text-xs text-zinc-300">
+              <input type="checkbox" checked={siguientes} onChange={(e) => setSiguientes(e.target.checked)} className="mt-0.5" />
+              <span>Correr las {sinCobrar.length - 1} siguientes los mismos días{dias ? ` (${sinCobrar.slice(1).map((c) => `${ddmm(c.dueDate)} → ${ddmm(sumarDias(c.dueDate, dias))}`).join(', ')})` : ''}</span>
+            </label>
+          )}
+          <div className="flex gap-2">
+            <button type="button" onClick={guardar} className="rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-medium text-zinc-950">Guardar</button>
+            <button type="button" onClick={() => setAbierto(false)} className="rounded-full px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200">Cancelar</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
