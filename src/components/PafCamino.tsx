@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Check, ChevronDown, ExternalLink, Plus, Trash2, User, Users } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Plus, Trash2, User, Users } from 'lucide-react';
 import type { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
 import {
-  ESTADO_PASO_LABEL, LETRA_ETAPA, PASOS_CAMINO, avanzarCamino, cambiarExtra, estadosDelCamino, habilitarRecurso, modoDeRecurso,
-  pasosSiguientes, ponerEstado, recursosDelPaso, sumarExtra, type EstadoPaso, type LetraEtapa, type ModoHabilitar, type PasoCamino,
+  ESTADO_PASO_LABEL, LETRA_ETAPA, PASOS_CAMINO, avanzarCamino, cambiarExtra, estadosDelCamino,
+  pasosSiguientes, ponerEstado, sumarExtra, type EstadoPaso, type LetraEtapa, type PasoCamino,
 } from '../portal/camino';
 import { loadBiblioteca } from '../biblioteca/store';
 import type { Recurso } from '../biblioteca/model';
 import { republishIfPublished } from '../portal/store';
 import { PRESENCIA_HITOS } from '../portal/model';
 import { conHistorial } from '../portal/historial';
+import { PafPedidos } from './PafPedidos';
 
 export const COLOR_ETAPA: Record<LetraEtapa, string> = { P: '#FF8A3D', A: '#8B7CF6', F: '#3DD68C' };
 const NOTA_ETAPA: Record<LetraEtapa, string> = { P: 'que se entienda qué hacen', A: 'que los encuentren', F: 'que cierren más' };
@@ -85,19 +86,6 @@ export const PafCamino: React.FC<{
     if (siguiente?.hito && onHito && siguiente.hito > (hitoPortal || 1)) onHito(siguiente.hito);
   };
 
-  const habilitar = (r: Recurso, modo: ModoHabilitar) => {
-    try {
-      const cambios = habilitarRecurso(project, r, modo, {
-        id: newItemId(), ahora: new Date().toISOString(), tema: sel.tema,
-        grupo: sel.etapa === 'P' ? 'Para esta etapa' : LETRA_ETAPA[sel.etapa].nombre,
-      });
-      const antes = modoDeRecurso(project, r.id);
-      const nota = antes === modo ? `Le sacó «${r.titulo}»` : modo === 'ver' ? `Le habilitó para ver «${r.titulo}»` : `Le habilitó para completar «${r.titulo}»`;
-      save({ ...cambios, ...conHistorial(project, nota) }, true);
-    } catch (e) { setError((e as Error).message); }
-  };
-
-  const recursos = biblio ? recursosDelPaso(biblio, sel).slice(0, 8) : [];
   const extras = project.pafCamino?.extras?.[sel.id] || [];
   const e = estados[sel.id];
   const lineas = (['P', 'A', 'F'] as LetraEtapa[]).filter((L) => L === 'P' || PASOS_CAMINO.some((p) => p.etapa === L && estados[p.id] !== 'no'));
@@ -136,6 +124,9 @@ export const PafCamino: React.FC<{
           ))}
         </div>
       </div>
+
+      {/* Lo que le pedís en el paso (el de ahora, o el que abriste) */}
+      {(abierto ? sel : ahora) && <PafPedidos project={project} meetings={meetings} onUpdateProject={onUpdateProject} paso={(abierto ? sel : ahora)!} biblio={biblio} esAhora={(abierto ? sel : ahora)!.id === ahora?.id} />}
 
       {/* El mapa: una línea por etapa, con flechas */}
       <div className="cd-card space-y-4 p-4 sm:p-5">
@@ -188,7 +179,7 @@ export const PafCamino: React.FC<{
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <div className="rounded-2xl p-4" style={{ background: '#FF8A3D14' }}>
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#FF8A3D' }}><User className="h-3.5 w-3.5" />Vos</p>
               <ul className="mt-2 space-y-1.5 text-sm text-[var(--text-primary)]">{sel.vos.map((v) => <li key={v}>{v}</li>)}</ul>
@@ -196,27 +187,6 @@ export const PafCamino: React.FC<{
             <div className="rounded-2xl p-4" style={{ background: '#5AA9FF14' }}>
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#5AA9FF' }}><Users className="h-3.5 w-3.5" />Ellos</p>
               <ul className="mt-2 space-y-1.5 text-sm text-[var(--text-primary)]">{sel.ellos.map((v) => <li key={v}>{v}</li>)}</ul>
-            </div>
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-4 sm:col-span-2 xl:col-span-1 xl:row-span-1">
-              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-primary)]"><BookOpen className="h-3.5 w-3.5" />Les habilitás</p>
-              {biblio === null && <p className="mt-2 text-xs text-[var(--text-tertiary)]">Cargando…</p>}
-              {biblio && recursos.length === 0 && <p className="mt-2 text-xs text-[var(--text-tertiary)]">Nada en la Biblioteca para este paso todavía. Cargalo con su etapa{sel.hito ? ` y el momento ${sel.hito}` : ''}.</p>}
-              <ul className="mt-2 space-y-2">
-                {recursos.map((r) => {
-                  const m = modoDeRecurso(project, r.id);
-                  return (
-                    <li key={r.id} className="rounded-xl bg-[var(--bg-surface)] p-2.5">
-                      <a href={r.url} target="_blank" rel="noopener noreferrer" className="block text-[13px] font-medium leading-snug text-[var(--text-primary)] hover:underline" title={r.titulo}>
-                        {r.titulo}{r.estado === 'borrador' ? <span className="text-[var(--text-tertiary)]"> · borrador</span> : null} <ExternalLink className="inline h-3 w-3 opacity-50" />
-                      </a>
-                      <div className="mt-2 flex gap-1.5">
-                        <BotonModo on={m === 'ver'} color="#3DD68C" onClick={() => habilitar(r, 'ver')} title="Aparece en su portal para mirar">{m === 'ver' ? '✓ Lo ve' : 'Para ver'}</BotonModo>
-                        <BotonModo on={m === 'completar'} color="#5AA9FF" onClick={() => habilitar(r, 'completar')} title="Le aparece como tarea, con el botón Terminé">{m === 'completar' ? '✓ Completa' : 'Para completar'}</BotonModo>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
             </div>
             <div className="flex flex-col rounded-2xl p-4" style={{ background: '#3DD68C14' }}>
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#3DD68C' }}><Check className="h-3.5 w-3.5" strokeWidth={3} />Está listo cuando</p>
@@ -226,7 +196,7 @@ export const PafCamino: React.FC<{
 
           {/* Tareas sueltas de este paso */}
           <div className="space-y-2">
-            <p className="cd-eyebrow">Tareas sueltas en este paso</p>
+            <p className="cd-eyebrow">Lo nuestro en este paso (no lo ve)</p>
             {extras.length > 0 && (
               <ul className="flex flex-wrap gap-1.5">
                 {extras.map((x) => (

@@ -23,7 +23,7 @@ import { sendTaskDone, sendVisita, subscribeAvisos, subscribeMyPafPortals, subsc
  * /portal: el estudio entra con su cuenta de Google (el mismo correo con el que se
  * compartió su carpeta) y ve solo su paf_portal. Las reglas de Firestore hacen el control.
  * Usa los colores y componentes del CRM (claro u oscuro según el dispositivo).
- * En desarrollo, /portal?demo muestra un ejemplo sin login para revisar el diseño.
+ * En desarrollo, /portal?demo muestra un ejemplo sin login para revisar el diseño (y /portal?demo&pausa, en pausa).
  */
 
 type Tab = 'inicio' | 'tareas' | 'subir' | 'reuniones' | 'avances';
@@ -165,7 +165,7 @@ export const PafPortalView: React.FC = () => {
     return subscribeMyPafPortals(user.email, setPortals, () => setError('No pudimos cargar tu portal. Revisá tu conexión y volvé a intentar.'));
   }, [user]);
 
-  if (demo) return <PortalScreen portal={DEMO} email="demo@example.com" demo onLogout={() => undefined} />;
+  if (demo) return <PortalScreen portal={params.has('pausa') ? { ...DEMO, pausa: { hasta: '2027-01-12' } } : DEMO} email="demo@example.com" demo onLogout={() => undefined} />;
 
   if (previewId && user && isAllowedUser(user)) {
     if (preview === undefined) return <Shell><PortalSkeleton /></Shell>;
@@ -333,7 +333,9 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const enCurso = cartas.filter((c) => c.estado !== 'listo');
   const cerradas = cartas.filter((c) => c.estado === 'listo');
   // Lo que le toca a él (hacer o revisar): en Inicio va de a una
-  const tuyas = enCurso.filter((c) => c.estado === 'te_toca' || c.estado === 'revisar');
+  // En pausa (lo acordado con Juan): no se le pide nada
+  const enPausa = !!p.pausa;
+  const tuyas = enPausa ? [] : enCurso.filter((c) => c.estado === 'te_toca' || c.estado === 'revisar');
   const nuestras = enCurso.filter((c) => c.estado === 'nosotros');
   const [ahoraI, setAhoraI] = useState(0);
   const idx = Math.min(ahoraI, Math.max(0, tuyas.length - 1));
@@ -401,7 +403,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const hayAvances = verRecorrido || cerradas.length > 0 || reportes.length > 0 || (ver.semana && (!!p.resumenVisible || objetivos.length > 0)) || portalItemKeys(p).length > 0;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: 'inicio', label: 'Inicio' },
-    ...(cartas.length ? [{ id: 'tareas' as Tab, label: 'Tareas', count: tuyas.length || undefined }] : []),
+    ...(cartas.length && !enPausa ? [{ id: 'tareas' as Tab, label: 'Tareas', count: tuyas.length || undefined }] : []),
     ...(subirMateriales.length || (ver.accesos && accesos.length) || (ver.contenido && p.gestionContenido) ? [{ id: 'subir' as Tab, label: 'Subir' }] : []),
     ...(hayReuniones ? [{ id: 'reuniones' as Tab, label: 'Reuniones' }] : []),
     ...(hayAvances ? [{ id: 'avances' as Tab, label: 'Avances' }] : []),
@@ -467,6 +469,17 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
               {ver.semana && p.resumenVisible && <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)] whitespace-pre-line line-clamp-4">{p.resumenVisible}</p>}
             </header>
 
+            {enPausa && (
+              <section aria-label="En pausa" className="max-w-2xl space-y-3 rounded-[28px] bg-[#ECE7DF] p-6 sm:p-8">
+                <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-[var(--text-secondary)]">En pausa</p>
+                <h2 className="font-serif text-[30px] font-normal leading-tight text-[var(--text-primary)]">Frenamos por un tiempo, como acordamos.</h2>
+                <p className="text-[15px] leading-relaxed text-[var(--text-secondary)]">
+                  No hay nada pendiente de tu lado{p.pausa?.hasta ? <>. Retomamos el {new Date(`${p.pausa.hasta}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}</> : null}. Todo lo que hicimos sigue en tu portal y en tu carpeta.
+                </p>
+                {waHref && <a href={waHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#191B20] px-6 text-[15px] font-semibold text-[#F6F3EE]">Escribirle a Juan</a>}
+              </section>
+            )}
+
             {festejo && HITOS[festejo - 1] && <Festejo titulo={HITOS[festejo - 1]} hechos={hechos.length} total={HITOS.length} onClose={cerrarFestejo} />}
 
             {/* Lo nuevo desde la última visita, en una línea: cada parte lleva a su lugar */}
@@ -513,7 +526,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
             )}
 
             {/* Lo tuyo y lo nuestro, lado a lado */}
-            {!p.arranque?.pendiente && (
+            {!p.arranque?.pendiente && !enPausa && (
               <div className={`grid items-start gap-4 ${delNuestro ? (embedded ? '' : 'lg:grid-cols-2') : ''}`}>
                 <section id="hoy" aria-label="De tu lado" className="scroll-mt-6 space-y-3">
                   <div className="flex items-center justify-between gap-3">

@@ -5,7 +5,7 @@ import { AgendaMeeting, AgendaTask, Project } from '../types';
 import { newItemId } from '../panels/model';
 import {
   APPROVAL_CHANNELS, CLIENTE_ID_RE, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, PAF_TASK_STATE_LABEL, PRESENCIA_HITOS,
-  accessHost, accessIssue, buildPedidoAlta, accesosDelAlta, approveTask, hitosDe, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, defaultAccessName, normalizeLinkInput, draftAccesos, emptyPortalDraft, nextMeeting, normalizeEmails, portalDirty, portalFromProject, portalGoals, reopenTask, safeHttpsUrl, whatsappDigits,
+  accessHost, accessIssue, buildPedidoAlta, accesosDelAlta, approveTask, deshacerAprobacion, hitosDe, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, defaultAccessName, normalizeLinkInput, draftAccesos, emptyPortalDraft, nextMeeting, normalizeEmails, portalDirty, portalFromProject, portalGoals, reopenTask, safeHttpsUrl, whatsappDigits,
   missingTemplateTasks, PAF_STAGE_TEMPLATES, suggestedChannel, type PafDelivery, type PafDeliveryState, type PafPedidoAlta, type PafResponsable, type PafPortalDoc, type PafPortalDraft, type PafTask, type PafTaskState,
 } from '../portal/model';
 import { createPedidoAlta, publishPafPortal, publishPortalExtras, republishIfPublished, savePafConfig, subscribePafConfig, subscribePafPortal, subscribePedidoDeProyecto, suggestNextClienteId, suggestNextWebClienteId, unpublishPafPortal } from '../portal/store';
@@ -338,6 +338,10 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
 
           {section === 'ajustes' && (
             <>
+              <PausaCard pausa={portal.draft.pausa} onChange={(pausa) => {
+                portal.set({ pausa });
+                onUpdateProject(project.id, conHistorial(project, pausa ? `En pausa desde ${pausa.desde}${pausa.hasta ? ` hasta ${pausa.hasta}` : ''}` : 'Sale de la pausa'));
+              }} />
               <Card title="Qué ve tu cliente" hint="Prendé solo lo que quieras mostrar. Lo apagado no se manda a su portal.">
                 <PortalSectionsToggles draft={portal.draft} onChange={portal.set} />
               </Card>
@@ -407,6 +411,24 @@ function SmallButton({ onClick, children }: { onClick: () => void; children: Rea
   return <button type="button" onClick={onClick} className="shrink-0 rounded-full border border-[var(--border-strong)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]">{children}</button>;
 }
 
+/** Pausa acordada: su portal dice "en pausa" y no le muestra pendientes. Nada se borra. */
+function PausaCard({ pausa, onChange }: { pausa?: PafPortalDraft['pausa']; onChange: (p: PafPortalDraft['pausa']) => void }) {
+  const hoy = new Date().toLocaleDateString('en-CA');
+  const [hasta, setHasta] = useState(pausa?.hasta || '');
+  return (
+    <Card title={pausa ? 'En pausa' : 'Pausa'} hint={pausa ? `Desde el ${pausa.desde}${pausa.hasta ? ` hasta el ${pausa.hasta}` : ', sin fecha de vuelta'}. Su portal dice que frenamos, como acordaron, y no le muestra pendientes.` : 'Si frena por un tiempo (vacaciones, obra, plata): su portal dice "en pausa" y no le pide nada. Lo hecho sigue ahí.'} tone={pausa ? 'amber' : undefined}>
+      <div className="flex flex-wrap items-center gap-2">
+        {!pausa && <label className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">Hasta (opcional)
+          <input type="date" className={`${input} w-40`} value={hasta} min={hoy} onChange={(e) => setHasta(e.target.value)} />
+        </label>}
+        {pausa
+          ? <SmallButton onClick={() => onChange(null)}>Sacar la pausa</SmallButton>
+          : <SmallButton onClick={() => onChange({ desde: hoy, ...(hasta ? { hasta } : {}) })}>Pausar</SmallButton>}
+      </div>
+    </Card>
+  );
+}
+
 /** Las tareas aprobadas quedan plegadas: «Ver N hechas» */
 function Hechas({ tasks, work }: { tasks: PafTask[]; work: ReturnType<typeof usePafWork> }) {
   const [ver, setVer] = useState(false);
@@ -414,7 +436,7 @@ function Hechas({ tasks, work }: { tasks: PafTask[]; work: ReturnType<typeof use
   return (
     <div>
       <button type="button" onClick={() => setVer((v) => !v)} aria-expanded={ver} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-        <Check className="h-3.5 w-3.5 text-[#3DD68C]" />{ver ? 'Ocultar las hechas' : `Ver ${tasks.length} hecha${tasks.length === 1 ? '' : 's'}`}
+        <Check className="h-3.5 w-3.5 text-[#3DD68C]" />{ver ? 'Ocultar las hechas' : `Ver ${tasks.length} hecha${tasks.length === 1 ? '' : 's'} · se pueden volver a mostrar`}
       </button>
       {ver && <div className="mt-2"><TaskList tasks={tasks} work={work} /></div>}
     </div>
@@ -837,6 +859,8 @@ function usePafWork(project: Project, meetings: AgendaMeeting[], onUpdateProject
     hide: (id: string) => update(id, (t) => ({ ...t, estado: 'borrador' })),
     approve: (id: string, canal: string) => update(id, (t) => approveTask(t, canal), (t) => `Tarea completada: ${t.titulo} (confirmada por ${canal})`),
     reopen: (id: string, motivo: string) => update(id, (t) => reopenTask(t, motivo), (t) => `Pidió ajustes en ${t.titulo}: ${motivo}`),
+    /** La aprobó sin querer: vuelve a como estaba (sin "requiere ajustes") */
+    unapprove: (id: string) => update(id, deshacerAprobacion, (t) => `Volvió a mostrarle: ${t.titulo} (la había aprobado sin querer)`),
     remove: (id: string) => saveTasks(tasks.filter((t) => t.id !== id)),
     /** Cambiar el texto o la fecha (las sugeridas se adaptan a cada cliente antes de habilitarlas) */
     edit: (id: string, patch: Pick<PafTask, 'titulo'> & Partial<Pick<PafTask, 'paraQue' | 'detalle' | 'fecha'>>) => update(id, (t) => {
@@ -948,12 +972,13 @@ function TaskItem({ t, work }: { t: PafTask; work: Work }) {
           {canApprove && t.estado === 'enviada' && <span className="text-[10px] font-normal text-[var(--text-tertiary)]">Revisala y confirmá:</span>}
           {canApprove && (
             <span className="inline-flex items-center rounded-lg overflow-hidden border border-emerald-500/30">
-              <button type="button" onClick={() => { hapticFeedback.success(); work.approve(t.id, canal); }} className="inline-flex items-center gap-1 bg-emerald-500/15 text-[var(--semantic-green)] px-2 py-1"><Check className="w-3 h-3" />Completada</button>
+              <button type="button" onClick={() => { if (t.estado === 'habilitada' && !window.confirm(`El estudio todavía no avisó que terminó «${t.titulo}». ¿La marcás lista igual?`)) return; hapticFeedback.success(); work.approve(t.id, canal); }} className="inline-flex items-center gap-1 bg-emerald-500/15 text-[var(--semantic-green)] px-2 py-1"><Check className="w-3 h-3" />Completada</button>
               <select aria-label="Canal de la aprobación" value={canal} onChange={(e) => setCanal(e.target.value)} className="bg-transparent text-[var(--semantic-green)] text-[11px] px-1 py-1 border-l border-emerald-500/30">
                 {APPROVAL_CHANNELS.map((c) => <option key={c}>{c}</option>)}
               </select>
             </span>
           )}
+          {t.estado === 'aprobada' && <button type="button" onClick={() => work.unapprove(t.id)} title="La aprobaste sin querer: vuelve a su portal como estaba" className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 text-[var(--semantic-indigo)] px-2 py-1"><Undo2 className="w-3 h-3" />Volver a mostrársela</button>}
           {canReopen && <button type="button" onClick={() => setReopening(true)} className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] px-2 py-1"><Undo2 className="w-3 h-3" />Pedir ajustes</button>}
           <CartaSelect item={t} tipo="t" work={work} onChange={(c) => work.setCarta(t.id, c)} />
           <button type="button" aria-label={`Borrar ${t.titulo}`} onClick={() => window.confirm(`¿Borrar la tarea "${t.titulo}"?`) && work.remove(t.id)} className="ml-auto text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>

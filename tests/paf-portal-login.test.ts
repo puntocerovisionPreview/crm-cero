@@ -58,6 +58,7 @@ describe('portal PAF con login', () => {
       materiales: {},
       reunionesAcuerdo: null,
       reunionPorConfirmar: null,
+      pausa: null,
       reportes: [],
       actualizadoEn: '2026-11-02T10:00:00.000Z',
     });

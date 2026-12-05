@@ -69,6 +69,8 @@ export interface PafPortalDraft {
   numeros?: { id: string; label: string; valor: string; fuente: string }[];
   /** "Mientras tanto, nosotros": lo que Juan elige contarle (una línea por cosa). Vacío = no se muestra */
   nosotros?: string;
+  /** Cliente en pausa: su portal dice "en pausa" y no le muestra pendientes */
+  pausa?: { desde: string; hasta?: string } | null;
   publishedAt?: string;
 }
 
@@ -377,6 +379,8 @@ export interface PafPortalDoc {
   contacto?: { whatsapp?: string };
   /** Contenido para aprobar (sale de las piezas del panel del estudio) */
   piezas?: PafPortalPiece[];
+  /** En pausa (lo acordado con Juan): hasta cuándo, si hay fecha */
+  pausa?: { hasta?: string } | null;
 }
 
 /** Campos que no pisa la publicación general (vienen del panel del estudio y de la configuración de Juan) */
@@ -493,6 +497,7 @@ export function buildPafPortal(
       materiales: ver.materiales ? materiales : {},
       reunionesAcuerdo: ver.reunionesAcuerdo && acordadas ? { total: acordadas, hechas: Math.min(acordadas, input.reunionesHechas || 0) } : null,
       reunionPorConfirmar: ver.reuniones ? input.reunionPorConfirmar || null : null,
+      pausa: input.draft.pausa?.desde ? (input.draft.pausa.hasta ? { hasta: input.draft.pausa.hasta } : {}) : null,
       reportes: ver.reportes ? (input.reportes || []).filter((r) => r.publicado).sort((a, b) => b.hasta.localeCompare(a.hasta)).slice(0, 6).map(({ publicado: _p, creadoEn: _c, ...r }) => r) : [],
       actualizadoEn: now,
     },
@@ -870,6 +875,17 @@ export function suggestedChannel(tasks: PafTask[]): string {
 }
 
 /** Volver a habilitar con un motivo corto que ve el estudio. Borra el aviso y la aprobación anteriores. */
+/**
+ * "Volver a mostrársela": Juan la aprobó sin querer (o antes de tiempo). Vuelve a como estaba:
+ * si el estudio había avisado "Terminé", queda para revisar; si no, la vuelve a tener en su portal.
+ * Sin motivo: no le aparece "requiere ajustes".
+ */
+export function deshacerAprobacion(task: PafTask): PafTask {
+  if (task.estado !== 'aprobada') return task;
+  const { aprobacion: _a, motivo: _m, ...rest } = task;
+  return { ...rest, estado: task.avisoEn ? 'enviada' : 'habilitada' };
+}
+
 export function reopenTask(task: PafTask, motivo: string, now = new Date().toISOString()): PafTask {
   const { avisoEn: _a, aprobacion: _b, ...rest } = task;
   return { ...rest, estado: 'habilitada', habilitadaEn: now, motivo: motivo.trim().slice(0, 140) };
