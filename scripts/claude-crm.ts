@@ -11,7 +11,28 @@
  * Uso (desde 04_SISTEMAS/crm-cero):
  *   node node_modules/tsx/dist/cli.mjs scripts/claude-crm.ts <comando> [...]
  *
- *   cliente <PAF-013|WEB-001>                   ficha resumida: temas, entregas, Base, tareas
+ *   MANEJAR UN CLIENTE (06/12/2026). <ID> = PAF-013. Lo que escribe muestra antes qué cambia y guarda con --confirmar;
+ *   al guardar anota en su historial y republica su portal.
+ *   hoy                                         todos los clientes PAF activos: tablero de cada uno y qué sugiero
+ *   cliente <ID>                                tablero: semana, paso, qué terminó, qué tiene, reunión, cuota, sugerido
+ *   ficha <ID>                                  ficha larga: temas, entregas, Base
+ *   tareas <ID> [--todas]                       tareas numeradas (#n)
+ *   tarea <ID> nueva "Título" [--fecha] [--detalle] [--link] [--para-que] [--quien cm|cero] [--archivos] [--mandar]
+ *   tarea <ID> <#n|título> mandar|aprobar [canal]|reabrir "motivo"|deshacer|sacar|fecha F|primero|titulo T|link URL|borrar
+ *   camino <ID>  ·  paso <ID> siguiente  ·  paso <ID> <paso> hecho|ahora|despues|no
+ *   pedidos <ID>  ·  pedido <ID> <pN> mandar|sacar          lo que le pedís en el paso de ahora (método + Biblioteca)
+ *   biblioteca [texto]  ·  biblioteca nuevo "Título" URL [--etapa P] [--hito 2] [--descripcion] [--texto-portal] [--origen]
+ *   recurso <ID> <recurso> ver|completar [--fecha] [--grupo]  darle un recurso (otra vez = sacárselo)
+ *   aviso <ID> "texto" [--titulo] [--link] [--fijar]  ·  aviso <ID> sacar
+ *   bloque <ID> nuevo "Título" [--link] [--texto] [--grupo]  ·  bloque <ID> sacar <título>
+ *   reunion <ID> nueva F [--hora HH:MM] [--objetivo] [--preparar] [--cm] [--horas]
+ *   acuerdos <ID> "lo acordado" [--sigue ".."] [--fecha F] [--privado]
+ *   pausa <ID> [--hasta F]  ·  reanudar <ID>
+ *   arranque <ID> F [--correr-cuotas]  ·  cuota <ID> F [--sola]
+ *   whatsapp <ID>                               mensaje para recordarle lo pendiente (lo manda Juan)
+ *   nota <ID> "texto"                           una línea en su historial
+ *
+ *   OTROS
  *   entregar <PAF-ID> <tema> [--link URL] [--version v2] [--confirmar]
  *                                               marca la entrega del tema como Entregado (hoy) y actualiza el portal
  *   embudo [YYYY-MM]                            los números del mes en Web y PAF
@@ -30,7 +51,10 @@ import { conHistorial } from '../src/portal/historial';
 import { temaPorId, type TemaId } from '../src/portal/presencia';
 import { VENTA_ETAPAS, embudoDelMes, etapaDeProspecto, PASOS_EMBUDO } from '../src/utils/ventaEtapas';
 import type { Project, Prospect, ProspectEvent } from '../src/types';
-import { ESCRITORIO_DOC, limpiarSemana, lunesDe, type EscritorioDoc } from '../src/biblioteca/model';
+import { ESCRITORIO_DOC, limpiarSemana, lunesDe, BIBLIOTECA_COLLECTION, type EscritorioDoc, type Recurso } from '../src/biblioteca/model';
+import * as A from '../src/claude/acciones';
+import { resolveProjectAgreement } from '../src/utils/paymentPlans';
+import { whatsappDigits } from '../src/portal/model';
 
 const CLAVE_POR_DEFECTO = 'C:\\CERO_EMPRESA\\04_SISTEMAS\\accesos_aplicaciones\\firebase-crm-cero-clave.json';
 
@@ -232,14 +256,218 @@ async function semana(db: Firestore) {
   console.log('✓ Guardado en Mi escritorio.');
 }
 
-const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = { cliente, entregar, embudo, prospecto, venta, semana };
+// ---------- manejar un cliente desde su chat (06/12/2026) ----------
+const CRM_URL_ARCHIVO = 'C:\\CERO_EMPRESA\\04_SISTEMAS\\accesos_aplicaciones\\crm-url.txt';
+const portalUrl = () => {
+  const base = (process.env.CRM_URL || (existsSync(CRM_URL_ARCHIVO) ? readFileSync(CRM_URL_ARCHIVO, 'utf8') : '')).trim().replace(/\/+$/, '');
+  return base ? `${base}/portal` : 'tu portal (el link de siempre)';
+};
+const nuevoId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const ctxBase = (extra: Partial<A.Ctx> = {}): A.Ctx => ({ hoy, ahora: new Date().toISOString(), newId: nuevoId, ...extra });
+const txt = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined);
+const vistaPrevia = () => console.log('\n(Vista previa: no se guardó nada. Para guardar, agregá --confirmar.)');
+
+async function biblioteca_(db: Firestore): Promise<Recurso[]> {
+  const snap = await db.collection(BIBLIOTECA_COLLECTION).get();
+  return snap.docs.map((d) => ({ ...(d.data() as Recurso), id: d.id }));
+}
+
+async function acuerdoDe(db: Firestore, p: Project) {
+  const snap = await db.collection('incomes').where('projectId', '==', p.id).get();
+  return resolveProjectAgreement(p, snap.docs.map((d) => ({ ...(d.data() as any), id: d.id })));
+}
+
+/** Guarda en la ficha (con historial) y, si el portal está publicado, lo republica */
+async function guardar(db: Firestore, p: Project, r: A.Resultado, meetings?: any[]) {
+  console.log(`${p.pafClienteId} · ${p.clientName}`);
+  r.lineas.forEach((l) => console.log(`- ${l}`));
+  if (!confirmar) return vistaPrevia();
+  const tieneCambios = Object.keys(r.updates).length > 0;
+  const updates = tieneCambios ? { ...r.updates, ...(r.nota ? conHistorial(p, r.nota) : {}), updatedAt: new Date().toISOString() } : null;
+  if (updates) await db.collection('projects').doc(p.id).set(limpio(updates), { merge: true });
+  if (r.reunion) await db.collection('meetings').doc(r.reunion.id).set(limpio(r.reunion.cambios), { merge: true });
+  console.log('✓ Guardado.');
+  if (updates && p.pafClienteId && p.pafPortal?.publishedAt) {
+    const res = portalFromProject({ ...p, ...updates } as any, meetings || await reunionesDe(db, p.id));
+    if ('errors' in res) { console.log(`⚠ El portal no se actualizó: ${res.errors.join(' ')}`); return; }
+    const own = Object.fromEntries(Object.entries(res.doc).filter(([k]) => !(PORTAL_SEPARATE_FIELDS as readonly string[]).includes(k)));
+    await db.collection(PAF_PORTAL_COLLECTION).doc(res.doc.clienteId).set(limpio(own), { mergeFields: Object.keys(own) });
+    console.log('✓ Su portal ya lo muestra.');
+  }
+}
+
+const usar = (u: string): never => { console.error(`Uso: ${u}`); process.exit(1); };
+
+async function hoyCmd(db: Firestore) {
+  const snap = await db.collection('projects').where('pafClienteId', '>=', 'PAF-').where('pafClienteId', '<=', 'PAF-\uf8ff').get();
+  const ps = snap.docs.map((d) => ({ ...(d.data() as Project), id: d.id })).filter((p) => !p.archived && !p.ejemplo && !/PRUEBA|EJEMPLO/.test(p.pafClienteId || ''));
+  const desde = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+  const ms = (await db.collection('meetings').where('date', '>=', desde).get()).docs.map((d) => ({ ...(d.data() as any), id: d.id }));
+  if (!ps.length) return console.log('No hay clientes PAF activos.');
+  ps.forEach((p) => { console.log(''); A.tablero(p, ctxBase({ meetings: ms })).forEach((l) => console.log(l)); });
+}
+
+async function clienteCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('cliente <ID>'));
+  const [meetings, agreement] = await Promise.all([reunionesDe(db, p.id), acuerdoDe(db, p)]);
+  A.tablero(p, ctxBase({ meetings, agreement })).forEach((l) => console.log(l));
+}
+
+async function tareasCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('tareas <ID> [--todas]'));
+  console.log(`${p.pafClienteId} · ${p.clientName}`);
+  A.listarTareas(p, hoy, flags.todas === true).forEach((l) => console.log(l));
+}
+
+async function tareaCmd(db: Firestore) {
+  const [id, ref, accion, arg] = pos;
+  if (!id || !ref) usar('tarea <ID> nueva "Título" [--fecha AAAA-MM-DD] [--detalle ..] [--link ..] [--para-que ..] [--quien cm|cero] [--archivos] [--mandar]  |  tarea <ID> <#n|título> mandar|aprobar [canal]|reabrir "motivo"|deshacer|sacar|fecha AAAA-MM-DD|primero|titulo "..."|link URL|borrar');
+  const p = await proyectoPorId(db, id);
+  const r = ref === 'nueva'
+    ? A.tareaNueva(p, { titulo: accion || '', detalle: txt('detalle'), fecha: txt('fecha'), link: txt('link'), tema: txt('tema'), paraQue: txt('para-que'), responsable: txt('quien'), mandar: flags.mandar === true, archivos: flags.archivos === true }, ctxBase())
+    : A.tareaAccion(p, ref, (accion || usar('tarea <ID> <#n> <acción>')) as A.AccionTarea, arg, ctxBase());
+  await guardar(db, p, r);
+}
+
+async function caminoCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('camino <ID>'));
+  A.verCamino(p).forEach((l) => console.log(l));
+}
+
+async function pasoCmd(db: Firestore) {
+  const [id, paso, estado] = pos;
+  if (!id || !paso) usar('paso <ID> siguiente  |  paso <ID> <paso> hecho|ahora|despues|no');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.pasoCambio(p, paso, estado || ''));
+}
+
+async function pedidosCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('pedidos <ID>'));
+  A.listarPedidos(p, ctxBase({ biblio: await biblioteca_(db) })).forEach((l) => console.log(l));
+}
+
+async function pedidoCmd(db: Firestore) {
+  const [id, ref, accion] = pos;
+  if (!id || !ref || !['mandar', 'sacar'].includes(accion || '')) usar('pedido <ID> <pN|título> mandar|sacar');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.pedidoAccion(p, ref, accion as 'mandar' | 'sacar', ctxBase({ biblio: await biblioteca_(db) })));
+}
+
+async function bibliotecaCmd(db: Firestore) {
+  if (pos[0] === 'nuevo') {
+    const [, titulo, url] = pos;
+    if (!titulo || !url) usar('biblioteca nuevo "Título" https://… [--etapa P|A|F|General] [--hito 1-5] [--descripcion ..] [--texto-portal ..] [--origen Cliente]');
+    const r = A.recursoNuevo({ titulo, url, etapa: txt('etapa'), hito: Number(txt('hito')) || undefined, descripcion: txt('descripcion'), textoPortal: txt('texto-portal'), origen: txt('origen'), area: txt('area') }, ctxBase());
+    r.lineas.forEach((l) => console.log(`- ${l}`));
+    if (!confirmar) return vistaPrevia();
+    const { id, ...data } = r.recurso!;
+    await db.collection(BIBLIOTECA_COLLECTION).doc(id).set(limpio(data), { merge: true });
+    return console.log(`✓ Cargado (${id}). Para dárselo a un cliente: recurso <ID> ${id} ver|completar`);
+  }
+  const q = pos.join(' ').toLowerCase();
+  const items = (await biblioteca_(db)).filter((r) => r.estado !== 'archivado' && (!q || `${r.titulo} ${r.descripcion || ''}`.toLowerCase().includes(q)));
+  items.sort((a, b) => a.etapa.localeCompare(b.etapa) || (a.hito || 9) - (b.hito || 9)).forEach((r) => console.log(`${r.id} · ${r.titulo} · ${r.etapa}${r.hito ? `${r.hito}` : ''} · ${r.estado}`));
+  if (!items.length) console.log('Nada en la Biblioteca con eso.');
+}
+
+async function recursoCmd(db: Firestore) {
+  const [id, ref, modo] = pos;
+  if (!id || !ref || !['ver', 'completar'].includes(modo || '')) usar('recurso <ID> <recursoId|título> ver|completar [--fecha AAAA-MM-DD] [--grupo "Título"]  (si ya lo tenía así, se lo saca)');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.darRecurso(p, ref, modo as 'ver' | 'completar', ctxBase({ biblio: await biblioteca_(db) }), { fecha: txt('fecha'), grupo: txt('grupo') }));
+}
+
+async function avisoCmd(db: Firestore) {
+  const [id, texto, ref] = pos;
+  if (!id || !texto) usar('aviso <ID> "texto" [--titulo ..] [--link ..] [--fijar]  |  aviso <ID> sacar [avisoId]');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, texto === 'sacar' ? A.avisoSacar(p, ref || '') : A.avisoNuevo(p, texto, { titulo: txt('titulo'), link: txt('link'), fijar: flags.fijar === true }, ctxBase()));
+}
+
+async function bloqueCmd(db: Firestore) {
+  const [id, accion, titulo] = pos;
+  if (!id || !['nuevo', 'sacar'].includes(accion || '') || !titulo) usar('bloque <ID> nuevo "Título" [--link ..] [--texto ..] [--grupo ..]  |  bloque <ID> sacar <título>');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, accion === 'nuevo' ? A.bloqueNuevo(p, { titulo, url: txt('link'), texto: txt('texto'), grupo: txt('grupo') }, ctxBase()) : A.bloqueSacar(p, titulo));
+}
+
+async function reunionCmd(db: Firestore) {
+  const [id, accion, fecha] = pos;
+  if (!id || accion !== 'nueva' || !fecha) usar('reunion <ID> nueva AAAA-MM-DD [--hora HH:MM] [--objetivo ..] [--preparar ..] [--cm] [--horas 1.5]');
+  const p = await proyectoPorId(db, id);
+  const { meeting, lineas } = A.reunionNueva(p, { fecha, hora: txt('hora'), objetivo: txt('objetivo'), preparar: txt('preparar'), conCM: flags.cm === true, duracion: Number(txt('horas')) || undefined }, ctxBase());
+  console.log(`${p.pafClienteId} · ${p.clientName}`);
+  lineas.forEach((l) => console.log(`- ${l}`));
+  if (!confirmar) return vistaPrevia();
+  const { id: mid, ...data } = meeting;
+  await db.collection('meetings').doc(mid).set(limpio(data));
+  console.log(`✓ Reunión cargada (${mid}).`);
+  if (p.pafPortal?.publishedAt) await guardar(db, p, { updates: { updatedAt: new Date().toISOString() } as any, lineas: ['Actualizo su portal con la reunión.'], nota: `Reunión agendada: ${ddmm(fecha)}` });
+}
+
+async function acuerdosCmd(db: Firestore) {
+  const [id, texto] = pos;
+  if (!id || !texto) usar('acuerdos <ID> "lo que acordamos" [--sigue "próximos pasos"] [--fecha AAAA-MM-DD] [--privado]');
+  const p = await proyectoPorId(db, id);
+  const meetings = await reunionesDe(db, p.id);
+  const dia = txt('fecha') || hoy;
+  const reunion = meetings.find((m: any) => m.date === dia);
+  await guardar(db, p, A.acuerdo(p, { fecha: dia, acuerdos: texto, proximos: txt('sigue'), publicar: flags.privado !== true, reunionId: reunion?.id }, ctxBase()), meetings);
+}
+
+async function pausaCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('pausa <ID> [--hasta AAAA-MM-DD]'));
+  await guardar(db, p, A.pausar(p, txt('hasta'), ctxBase()));
+}
+
+async function reanudarCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('reanudar <ID>'));
+  await guardar(db, p, A.reanudar(p));
+}
+
+async function arranqueCmd(db: Firestore) {
+  const [id, fecha] = pos;
+  if (!id || !fecha) usar('arranque <ID> AAAA-MM-DD [--correr-cuotas]');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.arranque(p, fecha, flags['correr-cuotas'] === true, ctxBase({ agreement: await acuerdoDe(db, p) })));
+}
+
+async function cuotaCmd(db: Firestore) {
+  const [id, fecha] = pos;
+  if (!id || !fecha) usar('cuota <ID> AAAA-MM-DD [--sola]   (mueve la próxima cuota sin cobrar; sin --sola corre también las siguientes)');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.moverCuota(fecha, flags.sola === true, ctxBase({ agreement: await acuerdoDe(db, p) })));
+}
+
+async function whatsappCmd(db: Firestore) {
+  const p = await proyectoPorId(db, pos[0] || usar('whatsapp <ID>'));
+  const texto = A.recordatorio(p, portalUrl());
+  if (!texto) return console.log('No tiene nada pendiente para recordarle.');
+  console.log(texto);
+  if (p.clientPhone) console.log(`\nAbrir en WhatsApp: https://wa.me/${whatsappDigits(p.clientPhone)}?text=${encodeURIComponent(texto)}`);
+}
+
+async function notaCmd(db: Firestore) {
+  const [id, texto] = pos;
+  if (!id || !texto) usar('nota <ID> "texto"');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, { updates: conHistorial(p, texto), lineas: [`Nota en su historial: ${texto}`], nota: '' });
+}
+
+const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = {
+  hoy: hoyCmd, cliente: clienteCmd, ficha: cliente, tareas: tareasCmd, tarea: tareaCmd, camino: caminoCmd, paso: pasoCmd,
+  pedidos: pedidosCmd, pedido: pedidoCmd, biblioteca: bibliotecaCmd, recurso: recursoCmd, aviso: avisoCmd, bloque: bloqueCmd,
+  reunion: reunionCmd, acuerdos: acuerdosCmd, pausa: pausaCmd, reanudar: reanudarCmd, arranque: arranqueCmd, cuota: cuotaCmd,
+  whatsapp: whatsappCmd, nota: notaCmd, entregar, embudo, prospecto, venta, semana,
+};
 const fn = COMANDOS[comando || ''];
 if (!fn) {
-  console.log('Comandos: cliente, entregar, embudo, prospecto, venta, semana (ver el encabezado de scripts/claude-crm.ts)');
+  console.log(`Comandos: ${Object.keys(COMANDOS).join(', ')} (detalle en el encabezado de scripts/claude-crm.ts)`);
   process.exit(comando ? 1 : 0);
 }
 fn(conectar()).then(() => process.exit(0)).catch((err) => {
   const msg = String(err?.message || err);
+  if (err instanceof A.ErrorPuente) { console.error(msg); process.exit(2); }
   console.error(
     /RESOURCE_EXHAUSTED|Quota/i.test(msg) ? 'Se terminó el cupo diario gratis de Firestore. Vuelve a las ~5 de la mañana.'
       : /default credentials|invalid_grant|reauth/i.test(msg) ? 'No hay sesión de Google para el puente. Juan tiene que correr una vez: gcloud auth application-default login'
