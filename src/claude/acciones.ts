@@ -5,8 +5,8 @@
  */
 import type { AgendaMeeting, BillingAgreement, Project } from '../types';
 import {
-  approveTask, deshacerAprobacion, reopenTask, safeHttpsUrl,
-  type PafAnnouncement, type PafMeetingSummary, type PafTask,
+  approveTask, deshacerAprobacion, reopenTask, safeHttpsUrl, draftAccesos, normalizeLinkInput, defaultAccessName, ACCESOS_ARRIBA,
+  type PafAccess, type PafAnnouncement, type PafMeetingSummary, type PafTask,
 } from '../portal/model';
 import { PASOS_CAMINO, avanzarCamino, estadosDelCamino, habilitarRecurso, pasoAhora, pasoPorId, ponerEstado, ESTADO_PASO_LABEL, type EstadoPaso, type ModoHabilitar } from '../portal/camino';
 import { pedidosDelPaso, mandarPedido, sacarPedido, avisoPedido, ESTADO_PEDIDO_LABEL, estadoDeTarea, type Pedido } from '../portal/pedidos';
@@ -270,6 +270,51 @@ export function bloqueSacar(p: Project, ref: string): Resultado {
   const c = lista.filter((b) => b.id === ref || norm(b.titulo).includes(norm(ref)));
   if (c.length !== 1) falla(c.length ? `"${ref}" coincide con ${c.length} bloques.` : `No encontré el bloque "${ref}".`);
   return { updates: { pafBloques: lista.map((b) => (b.id === c[0].id ? { ...b, visible: false } : b)) }, lineas: [`«${c[0].titulo}» deja de verse en su portal.`], nota: `Bloque oculto: ${c[0].titulo}` };
+}
+
+export { ACCESOS_ARRIBA };
+
+// ---------- accesos ("A un toque" y la lista de accesos del portal) ----------
+
+const accesosDe = (p: Project): PafAccess[] => (p.pafPortal ? draftAccesos(p.pafPortal) : []);
+
+export function listarAccesos(p: Project): string[] {
+  const l = accesosDe(p);
+  if (!l.length) return ['Sin accesos en su portal.'];
+  return l.map((a, i) => `${i + 1}. ${a.nombre} · ${a.url}${i < ACCESOS_ARRIBA ? '  (a un toque)' : ''}`);
+}
+
+function buscarAcceso(l: PafAccess[], ref: string): PafAccess {
+  const n = Number(ref.replace('#', ''));
+  if (Number.isInteger(n) && n >= 1 && n <= l.length) return l[n - 1];
+  const c = l.filter((a) => a.id === ref || norm(a.nombre).includes(norm(ref)));
+  if (c.length !== 1) falla(c.length ? `"${ref}" coincide con ${c.length} accesos.` : `No encontré el acceso "${ref}".`);
+  return c[0];
+}
+
+const conAccesos = (p: Project, accesos: PafAccess[]): Partial<Project> => ({ pafPortal: { ...p.pafPortal!, accesos } });
+
+export function accesoNuevo(p: Project, nombre: string, link: string, opts: { primero?: boolean }, ctx: Ctx): Resultado {
+  if (!p.pafPortal) falla('El cliente no tiene portal.');
+  const url = safeHttpsUrl(normalizeLinkInput(link || '')) || falla('Falta el link (--link https://...).');
+  const l = accesosDe(p);
+  if (l.some((a) => a.url === url)) falla('Ese link ya está en sus accesos.');
+  const a: PafAccess = { id: ctx.newId(), nombre: nombre.trim().slice(0, 60) || defaultAccessName(url), url };
+  const lista = opts.primero ? [a, ...l] : [...l, a];
+  const pos = lista.indexOf(a);
+  return { updates: conAccesos(p, lista), lineas: [`Acceso «${a.nombre}» en su portal (lugar ${pos + 1}${pos < ACCESOS_ARRIBA ? ', se ve en "A un toque"' : ', en la lista de accesos'}).`], nota: `Acceso en el portal: ${a.nombre}` };
+}
+
+export function accesoSacar(p: Project, ref: string): Resultado {
+  const l = accesosDe(p);
+  const a = buscarAcceso(l, ref);
+  return { updates: conAccesos(p, l.filter((x) => x !== a)), lineas: [`Se saca el acceso «${a.nombre}» de su portal.`], nota: `Acceso sacado: ${a.nombre}` };
+}
+
+export function accesoPrimero(p: Project, ref: string): Resultado {
+  const l = accesosDe(p);
+  const a = buscarAcceso(l, ref);
+  return { updates: conAccesos(p, [a, ...l.filter((x) => x !== a)]), lineas: [`«${a.nombre}» pasa primero en sus accesos ("A un toque").`], nota: `Acceso primero: ${a.nombre}` };
 }
 
 export function pausar(p: Project, hasta: string | undefined, ctx: Ctx): Resultado {

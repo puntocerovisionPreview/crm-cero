@@ -1080,7 +1080,10 @@ export function accessIssue(a: { nombre: string; url: string }, privados: (strin
   return null;
 }
 
-export type AccessIconKey = 'drive' | 'doc' | 'sheet' | 'calendar' | 'web' | 'instagram' | 'video' | 'design' | 'chart' | 'image' | 'chat' | 'meet' | 'link';
+/** Cuántos accesos se ven arriba, en "A un toque" (además de la bienvenida y su carpeta) */
+export const ACCESOS_ARRIBA = 4;
+
+export type AccessIconKey = 'asana' | 'drive' | 'doc' | 'sheet' | 'calendar' | 'web' | 'instagram' | 'video' | 'design' | 'chart' | 'image' | 'chat' | 'meet' | 'link';
 
 /** El sitio del link, para mostrar debajo del nombre (drive.google.com, asana.com…) */
 export function accessHost(url: string): string {
@@ -1093,6 +1096,7 @@ export function accessIcon(nombre: string, url = ''): AccessIconKey {
   const host = accessHost(url);
   const has = (...w: string[]) => w.some((x) => n.includes(x));
   const at = (...h: string[]) => h.some((x) => host.includes(x));
+  if (at('asana.com') || has('asana')) return 'asana';
   if (at('docs.google.com') && url.includes('/spreadsheets/')) return 'sheet';
   if (at('docs.google.com') && url.includes('/presentation/')) return 'doc';
   if (at('instagram.com') || has('instagram')) return 'instagram';
@@ -1119,7 +1123,7 @@ export function normalizeLinkInput(raw: string): string {
 }
 
 const ICON_NAME: Record<AccessIconKey, string> = {
-  drive: 'Carpeta de Drive', doc: 'Documento', sheet: 'Planilla', calendar: 'Calendario de contenido', web: '', instagram: 'Instagram',
+  asana: 'Asana', drive: 'Carpeta de Drive', doc: 'Documento', sheet: 'Planilla', calendar: 'Calendario de contenido', web: '', instagram: 'Instagram',
   video: 'Video', design: 'Diseño', chart: 'Resultados', image: 'Imágenes', chat: 'WhatsApp', meet: 'Reunión', link: 'Enlace',
 };
 

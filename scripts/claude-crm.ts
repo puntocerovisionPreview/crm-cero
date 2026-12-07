@@ -25,6 +25,7 @@
  *   recurso <ID> <recurso> ver|completar [--fecha] [--grupo]  darle un recurso (otra vez = sacárselo)
  *   aviso <ID> "texto" [--titulo] [--link] [--fijar]  ·  aviso <ID> sacar
  *   bloque <ID> nuevo "Título" [--link] [--texto] [--grupo]  ·  bloque <ID> sacar <título>
+ *   accesos <ID>  ·  acceso <ID> nuevo "Nombre" --link URL [--primero]  ·  acceso <ID> sacar|primero <#n|nombre>
  *   reunion <ID> nueva F [--hora HH:MM] [--objetivo] [--preparar] [--cm] [--horas]
  *   acuerdos <ID> "lo acordado" [--sigue ".."] [--fecha F] [--privado]
  *   pausa <ID> [--hasta F]  ·  reanudar <ID>
@@ -391,6 +392,21 @@ async function bloqueCmd(db: Firestore) {
   await guardar(db, p, accion === 'nuevo' ? A.bloqueNuevo(p, { titulo, url: txt('link'), texto: txt('texto'), grupo: txt('grupo') }, ctxBase()) : A.bloqueSacar(p, titulo));
 }
 
+async function accesosCmd(db: Firestore) {
+  const [id] = pos;
+  if (!id) usar('accesos <ID>');
+  const p = await proyectoPorId(db, id);
+  console.log(`${p.pafClienteId} · ${p.clientName} · accesos (los ${A.ACCESOS_ARRIBA} primeros van en "A un toque")`);
+  A.listarAccesos(p).forEach((l) => console.log(l));
+}
+
+async function accesoCmd(db: Firestore) {
+  const [id, accion, ref] = pos;
+  if (!id || !['nuevo', 'sacar', 'primero'].includes(accion || '') || !ref) usar('acceso <ID> nuevo "Nombre" --link URL [--primero]  |  acceso <ID> sacar|primero <#n|nombre>');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, accion === 'nuevo' ? A.accesoNuevo(p, ref, txt('link') || '', { primero: flags.primero === true }, ctxBase()) : accion === 'sacar' ? A.accesoSacar(p, ref) : A.accesoPrimero(p, ref));
+}
+
 async function reunionCmd(db: Firestore) {
   const [id, accion, fecha] = pos;
   if (!id || accion !== 'nueva' || !fecha) usar('reunion <ID> nueva AAAA-MM-DD [--hora HH:MM] [--objetivo ..] [--preparar ..] [--cm] [--horas 1.5]');
@@ -456,7 +472,7 @@ async function notaCmd(db: Firestore) {
 
 const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = {
   hoy: hoyCmd, cliente: clienteCmd, ficha: cliente, tareas: tareasCmd, tarea: tareaCmd, camino: caminoCmd, paso: pasoCmd,
-  pedidos: pedidosCmd, pedido: pedidoCmd, biblioteca: bibliotecaCmd, recurso: recursoCmd, aviso: avisoCmd, bloque: bloqueCmd,
+  pedidos: pedidosCmd, pedido: pedidoCmd, biblioteca: bibliotecaCmd, recurso: recursoCmd, aviso: avisoCmd, bloque: bloqueCmd, accesos: accesosCmd, acceso: accesoCmd,
   reunion: reunionCmd, acuerdos: acuerdosCmd, pausa: pausaCmd, reanudar: reanudarCmd, arranque: arranqueCmd, cuota: cuotaCmd,
   whatsapp: whatsappCmd, nota: notaCmd, entregar, embudo, prospecto, venta, semana,
 };

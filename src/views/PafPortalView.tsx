@@ -11,7 +11,7 @@ import { formatDisplayDate } from '../utils/projectTimeline';
 import { AccessIcon } from '../components/AccessIcon';
 import { ETAPAS, type Etapa } from '../portal/presencia';
 import { MATERIALES, type MaterialKey, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, hitoInfoDe, hitosDe, seccionesVisibles, type Recorrido } from '../portal/model';
-import { PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
+import { ACCESOS_ARRIBA, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessIcon, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
 import { EmbedFrame, Festejo, LoUltimo, saludoDelMomento, useFestejo } from './portal/PortalUltimo';
 import { PortalBloques } from './portal/PortalBloques';
 import { ArranqueCreando, ArranqueForm } from './portal/PortalArranque';
@@ -422,11 +422,11 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const hace14 = (() => { const d = new Date(`${taskProps.today}T12:00:00`); d.setDate(d.getDate() - 14); return d.toISOString().slice(0, 10); })();
   const recientes = cerradas.flatMap((c) => c.entregas).filter((d) => d.fecha && d.fecha >= hace14).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 3);
   const delNuestro = nuestras.length > 0 || enMarcha.length > 0 || conReunion || recientes.length > 0;
-  // Accesos del Inicio: bienvenida, su carpeta y hasta 2 accesos más
+  // Accesos del Inicio: bienvenida, su carpeta y hasta ACCESOS_ARRIBA accesos más
   const accesosInicio: AccesoInicio[] = [
     ...(tieneBienvenida ? [{ key: 'bienvenida', titulo: 'Tu bienvenida', sub: 'Cómo vamos a trabajar', color: '#F5B942', icon: BookOpen, onClick: abrirBienvenida }] : []),
     ...(carpetaUrl ? [{ key: 'carpeta', titulo: 'Tu carpeta', sub: 'Todo lo tuyo en Drive', color: '#ECE7DF', icon: FolderOpen, url: carpetaUrl }] : []),
-    ...(ver.accesos ? accesos.filter((x) => x.url !== carpetaUrl).slice(0, 2).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: i ? '#9FD0FF' : '#3DD68C', url: x.url, nombre: x.nombre })) : []),
+    ...(ver.accesos ? accesos.filter((x) => x.url !== carpetaUrl).slice(0, ACCESOS_ARRIBA).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: accessIcon(x.nombre, x.url) === 'asana' ? '#FFF0EE' : COLORES_ACCESO[i % COLORES_ACCESO.length], url: x.url, nombre: x.nombre })) : []),
   ];
 
   return (
@@ -816,6 +816,8 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
 }
 
 type AccesoInicio = { key: string; titulo: string; sub?: string; color: string; icon?: React.ElementType; url?: string; nombre?: string; onClick?: () => void };
+const COLORES_ACCESO = ['#3DD68C', '#9FD0FF', '#C9B8FF', '#FFB4A2'];
+
 function AccesoTile({ a }: { a: AccesoInicio }) {
   const Icon = a.icon;
   return (

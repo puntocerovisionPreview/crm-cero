@@ -101,4 +101,19 @@ describe('acciones del puente', () => {
     expect(t).toContain('Pasar competidores');
     expect(t).not.toContain('Excel');
   });
+
+  it('accesos: suma, pone primero, saca y respeta los enlaces de antes', () => {
+    const p = base();
+    p.pafPortal = { ...p.pafPortal!, enlaces: { carpeta: 'https://drive.google.com/drive/folders/x' } } as Project['pafPortal'];
+    const r = A.accesoNuevo(p, 'Asana', 'app.asana.com/1/2', { primero: true }, ctx());
+    const l = r.updates.pafPortal!.accesos!;
+    expect(l[0]).toMatchObject({ nombre: 'Asana', url: 'https://app.asana.com/1/2' });
+    expect(l).toHaveLength(2);
+    expect(r.lineas[0]).toContain('A un toque');
+    p.pafPortal = r.updates.pafPortal;
+    expect(() => A.accesoNuevo(p, 'Otra', 'https://app.asana.com/1/2', {}, ctx())).toThrow('ya está');
+    expect(A.accesoPrimero(p, '#2').updates.pafPortal!.accesos![0].nombre).not.toBe('Asana');
+    expect(A.accesoSacar(p, 'asana').updates.pafPortal!.accesos!.map((a) => a.nombre)).not.toContain('Asana');
+    expect(A.listarAccesos(p)[0]).toContain('Asana');
+  });
 });
