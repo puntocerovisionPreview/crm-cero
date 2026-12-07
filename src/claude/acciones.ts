@@ -5,7 +5,7 @@
  */
 import type { AgendaMeeting, BillingAgreement, Project } from '../types';
 import {
-  approveTask, deshacerAprobacion, reopenTask, safeHttpsUrl, draftAccesos, normalizeLinkInput, defaultAccessName, ACCESOS_ARRIBA,
+  approveTask, deshacerAprobacion, reopenTask, safeHttpsUrl, draftAccesos, normalizeLinkInput, defaultAccessName, ACCESOS_ARRIBA, esDrive,
   type PafAccess, type PafAnnouncement, type PafMeetingSummary, type PafTask,
 } from '../portal/model';
 import { PASOS_CAMINO, avanzarCamino, estadosDelCamino, habilitarRecurso, pasoAhora, pasoPorId, ponerEstado, ESTADO_PASO_LABEL, type EstadoPaso, type ModoHabilitar } from '../portal/camino';
@@ -281,7 +281,8 @@ const accesosDe = (p: Project): PafAccess[] => (p.pafPortal ? draftAccesos(p.paf
 export function listarAccesos(p: Project): string[] {
   const l = accesosDe(p);
   if (!l.length) return ['Sin accesos en su portal.'];
-  return l.map((a, i) => `${i + 1}. ${a.nombre} · ${a.url}${i < ACCESOS_ARRIBA ? '  (a un toque)' : ''}`);
+  const arriba = l.filter((a) => !esDrive(a.url)).slice(0, ACCESOS_ARRIBA);
+  return l.map((a, i) => `${i + 1}. ${a.nombre} · ${a.url}${esDrive(a.url) ? '  (en el cuadro "Tu Drive")' : arriba.includes(a) ? '  (a un toque)' : ''}`);
 }
 
 function buscarAcceso(l: PafAccess[], ref: string): PafAccess {
@@ -301,8 +302,8 @@ export function accesoNuevo(p: Project, nombre: string, link: string, opts: { pr
   if (l.some((a) => a.url === url)) falla('Ese link ya está en sus accesos.');
   const a: PafAccess = { id: ctx.newId(), nombre: nombre.trim().slice(0, 60) || defaultAccessName(url), url };
   const lista = opts.primero ? [a, ...l] : [...l, a];
-  const pos = lista.indexOf(a);
-  return { updates: conAccesos(p, lista), lineas: [`Acceso «${a.nombre}» en su portal (lugar ${pos + 1}${pos < ACCESOS_ARRIBA ? ', se ve en "A un toque"' : ', en la lista de accesos'}).`], nota: `Acceso en el portal: ${a.nombre}` };
+  const pos = lista.filter((x) => !esDrive(x.url)).indexOf(a);
+  return { updates: conAccesos(p, lista), lineas: [`Acceso «${a.nombre}» en su portal${esDrive(url) ? ', adentro del cuadro "Tu Drive"' : pos < ACCESOS_ARRIBA ? ', se ve en "A un toque"' : ', en la lista de accesos'}.`], nota: `Acceso en el portal: ${a.nombre}` };
 }
 
 export function accesoSacar(p: Project, ref: string): Resultado {

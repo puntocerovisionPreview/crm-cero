@@ -116,4 +116,18 @@ describe('acciones del puente', () => {
     expect(A.accesoSacar(p, 'asana').updates.pafPortal!.accesos!.map((a) => a.nombre)).not.toContain('Asana');
     expect(A.listarAccesos(p)[0]).toContain('Asana');
   });
+
+  it('A un toque: todo lo de Drive va junto, su carpeta primero', async () => {
+    const { agruparDrive } = await import('../src/portal/model');
+    const g = agruparDrive([
+      { nombre: 'Para completar', url: 'https://drive.google.com/drive/folders/b' },
+      { nombre: 'Asana', url: 'https://app.asana.com/1/2' },
+      { nombre: 'Tu carpeta', url: 'https://drive.google.com/drive/folders/a' },
+    ], 'https://drive.google.com/drive/folders/a');
+    expect(g.drive.map((a) => a.nombre)).toEqual(['Tu carpeta', 'Para completar']);
+    expect(g.otros.map((a) => a.nombre)).toEqual(['Asana']);
+    const p = base();
+    const r = A.accesoNuevo(p, 'Resultados', 'https://drive.google.com/drive/folders/r', {}, ctx());
+    expect(r.lineas[0]).toContain('Tu Drive');
+  });
 });

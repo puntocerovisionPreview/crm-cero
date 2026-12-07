@@ -450,7 +450,7 @@ describe('portal libre (fase 2): anuncios, tareas simples y accesos', () => {
 
   it('accesos: el ícono sale del link o del nombre', () => {
     expect(accessIcon('Contenido', 'https://app.asana.com/0/1')).toBe('asana');
-    expect(accessIcon('Tu carpeta', 'https://drive.google.com/drive/folders/x')).toBe('drive');
+    expect(accessIcon('Tu carpeta', 'https://drive.google.com/drive/folders/x')).toBe('gdrive');
     expect(accessIcon('Métricas', 'https://docs.google.com/spreadsheets/d/x')).toBe('sheet');
     expect(accessIcon('Brief', 'https://docs.google.com/document/d/x')).toBe('doc');
     expect(accessIcon('Perfil', 'https://www.instagram.com/estudio')).toBe('instagram');

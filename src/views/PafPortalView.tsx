@@ -1,17 +1,17 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
-  ArrowRight, ArrowUpRight, BookOpen, Building2, CalendarDays, CalendarPlus, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, Sparkles, Users, Home, LayoutList, ListChecks, Loader2, MessageCircle, Paperclip, TrendingUp, Upload, Video,
+  ArrowRight, ArrowUpRight, BookOpen, Building2, CalendarDays, CalendarPlus, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Folder, FolderOpen, X, Sparkles, Users, Home, LayoutList, ListChecks, Loader2, MessageCircle, Paperclip, TrendingUp, Upload, Video,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { EmptyState, SegmentedControl } from '../ui';
 import { auth } from '../firebaseAuth';
 import { isAllowedUser, signInWithGoogle, signOutUser } from '../utils/authAccess';
 import { formatDisplayDate } from '../utils/projectTimeline';
-import { AccessIcon } from '../components/AccessIcon';
+import { AccessIcon, DriveLogo } from '../components/AccessIcon';
 import { ETAPAS, type Etapa } from '../portal/presencia';
 import { MATERIALES, type MaterialKey, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, hitoInfoDe, hitosDe, seccionesVisibles, type Recorrido } from '../portal/model';
-import { ACCESOS_ARRIBA, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessIcon, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
+import { ACCESOS_ARRIBA, agruparDrive, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessIcon, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
 import { EmbedFrame, Festejo, LoUltimo, saludoDelMomento, useFestejo } from './portal/PortalUltimo';
 import { PortalBloques } from './portal/PortalBloques';
 import { ArranqueCreando, ArranqueForm } from './portal/PortalArranque';
@@ -48,8 +48,10 @@ const DEMO: PafPortalDoc = {
   resumenVisible: 'Esta semana cerramos el foco del estudio: a quién le hablamos y qué proyectos queremos atraer. Con eso arrancamos el mensaje.',
   enlaces: {},
   accesos: [
-    { nombre: 'Tu carpeta', url: 'https://drive.google.com/' },
-    { nombre: 'Materiales', url: 'https://drive.google.com/' },
+    { nombre: 'Tu carpeta', url: 'https://drive.google.com/drive/folders/demo-general' },
+    { nombre: 'Para completar', url: 'https://drive.google.com/drive/folders/demo-completar' },
+    { nombre: 'Materiales', url: 'https://drive.google.com/drive/folders/demo-materiales' },
+    { nombre: 'Resultados', url: 'https://drive.google.com/drive/folders/demo-resultados' },
     { nombre: 'Contenido en Asana', url: 'https://app.asana.com/' },
     { nombre: 'Tu web (versión de prueba)', url: 'https://example.com/' },
   ],
@@ -297,6 +299,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const [tab, setTab] = useState<Tab>('inicio');
   // La bienvenida escrita se lee adentro del portal, como una pantalla más
   const [leyendo, setLeyendo] = useState(false);
+  const [verDrive, setVerDrive] = useState(false);
   const [avisos, setAvisos] = useState<PafAviso[]>([]);
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -423,10 +426,14 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   const recientes = cerradas.flatMap((c) => c.entregas).filter((d) => d.fecha && d.fecha >= hace14).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 3);
   const delNuestro = nuestras.length > 0 || enMarcha.length > 0 || conReunion || recientes.length > 0;
   // Accesos del Inicio: bienvenida, su carpeta y hasta ACCESOS_ARRIBA accesos más
+  const { drive: carpetasDrive, otros: accesosSueltos } = agruparDrive(ver.accesos ? accesos : [], carpetaUrl);
+  if (!ver.accesos && carpetaUrl) carpetasDrive.push({ nombre: 'Tu carpeta', url: carpetaUrl });
   const accesosInicio: AccesoInicio[] = [
     ...(tieneBienvenida ? [{ key: 'bienvenida', titulo: 'Tu bienvenida', sub: 'Cómo vamos a trabajar', color: '#F5B942', icon: BookOpen, onClick: abrirBienvenida }] : []),
-    ...(carpetaUrl ? [{ key: 'carpeta', titulo: 'Tu carpeta', sub: 'Todo lo tuyo en Drive', color: '#ECE7DF', icon: FolderOpen, url: carpetaUrl }] : []),
-    ...(ver.accesos ? accesos.filter((x) => x.url !== carpetaUrl).slice(0, ACCESOS_ARRIBA).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: accessIcon(x.nombre, x.url) === 'asana' ? '#FFF0EE' : COLORES_ACCESO[i % COLORES_ACCESO.length], url: x.url, nombre: x.nombre })) : []),
+    // Todo lo de Drive en un solo cuadro: adentro, su carpeta general y las demás
+    ...(carpetasDrive.length > 1 ? [{ key: 'drive', titulo: 'Tu Drive', sub: `${carpetasDrive.length} carpetas`, color: '#EEF3FE', icon: DriveLogo, onClick: () => setVerDrive(true) }]
+      : carpetasDrive.length === 1 ? [{ key: 'carpeta', titulo: carpetasDrive[0].url === carpetaUrl ? 'Tu carpeta' : carpetasDrive[0].nombre, sub: 'Todo lo tuyo en Drive', color: '#EEF3FE', icon: DriveLogo, url: carpetasDrive[0].url }] : []),
+    ...accesosSueltos.slice(0, ACCESOS_ARRIBA).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: accessIcon(x.nombre, x.url) === 'asana' ? '#FFF0EE' : COLORES_ACCESO[i % COLORES_ACCESO.length], url: x.url, nombre: x.nombre })),
   ];
 
   return (
@@ -436,6 +443,8 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
       {demo && <p className="mb-6 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-4 py-2 text-xs text-[var(--text-secondary)]">Vista de ejemplo, solo en tu compu: así lo ve un estudio. Los datos son inventados.</p>}
 
       {showWelcome && <GuiaInicial onClose={closeWelcome} estudio={p.estudio} pendientes={tuyas.length} reunion={ver.reuniones ? p.proximaReunion : undefined} carpeta={carpetaUrl} bienvenida={p.bienvenida} hasWhatsapp={!!whatsapp} />}
+
+      {verDrive && <DriveCarpetas carpetas={carpetasDrive} general={carpetaUrl} onClose={() => setVerDrive(false)} />}
 
       <main className={`animate-in fade-in duration-200 ${tabs.length > 1 ? (embedded ? 'pb-24' : 'pb-24 sm:pb-0') : ''}`} key={leyendo ? 'bienvenida' : tab}>
         {/* La bienvenida que escribió Juan, para leer adentro del portal */}
@@ -816,6 +825,41 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
 }
 
 type AccesoInicio = { key: string; titulo: string; sub?: string; color: string; icon?: React.ElementType; url?: string; nombre?: string; onClick?: () => void };
+/** Su Drive, adentro del portal: la carpeta general y las demás, cada una con su link */
+function DriveCarpetas({ carpetas, general, onClose }: { carpetas: { nombre: string; url: string }[]; general?: string; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  const [principal, ...resto] = carpetas[0]?.url === general ? carpetas : [undefined, ...carpetas];
+  const Fila = ({ c, sub, dentro }: { c: { nombre: string; url: string }; sub: string; dentro?: boolean }) => (
+    <a href={c.url} target="_blank" rel="noopener noreferrer" className={`flex items-center gap-3 rounded-2xl border border-[#E6E1D8] bg-white p-3.5 transition hover:-translate-y-0.5 ${dentro ? 'ml-5' : ''}`}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF3FE] text-[#2684fc]">{dentro ? <Folder className="h-5 w-5" /> : <DriveLogo className="h-5 w-5" />}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-medium leading-tight text-[#191B20] break-words">{c.nombre}</span>
+        <span className="mt-0.5 block text-xs text-[#5F6269]">{sub}</span>
+      </span>
+      <ArrowUpRight className="h-4 w-4 shrink-0 text-[#5F6269]" aria-hidden />
+    </a>
+  );
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40 p-3 sm:p-6 animate-in fade-in duration-200" role="dialog" aria-modal="true" aria-label="Tu Drive" onClick={onClose}>
+      <div className="w-full max-w-md rounded-[28px] bg-[#F7F5F1] p-6 sm:p-7 text-[#191B20] shadow-2xl animate-in slide-in-from-bottom-4 duration-300" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2.5 text-2xl font-light tracking-tight"><DriveLogo className="h-6 w-6" /> Tu Drive</h2>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-full p-2 text-[#5F6269] hover:bg-white hover:text-[#191B20]"><X className="h-5 w-5" /></button>
+        </div>
+        <p className="mt-2 text-sm text-[#5F6269]">Tus carpetas compartidas con nosotros. Cada una se abre en Google Drive.</p>
+        <ul className="mt-5 space-y-2.5">
+          {principal && <li><Fila c={{ ...principal, nombre: 'Tu carpeta' }} sub="La carpeta general, con todo adentro" /></li>}
+          {resto.map((c, i) => c && <li key={`${i}-${c.url}`}><Fila c={c} sub="Abrir en Drive" dentro={!!principal} /></li>)}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 const COLORES_ACCESO = ['#3DD68C', '#9FD0FF', '#C9B8FF', '#FFB4A2'];
 
 function AccesoTile({ a }: { a: AccesoInicio }) {

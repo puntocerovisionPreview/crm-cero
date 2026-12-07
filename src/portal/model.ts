@@ -1080,10 +1080,25 @@ export function accessIssue(a: { nombre: string; url: string }, privados: (strin
   return null;
 }
 
+/** ¿Es un link de Google Drive? (carpetas y archivos de drive.google.com) */
+export const esDrive = (url: string) => accessHost(url) === 'drive.google.com';
+
+/**
+ * "A un toque": todo lo de Drive va junto en un solo cuadro (su carpeta general primero) y el resto sigue suelto.
+ */
+export function agruparDrive(accesos: { nombre: string; url: string }[], carpetaUrl?: string): { drive: { nombre: string; url: string }[]; otros: { nombre: string; url: string }[] } {
+  const drive = accesos.filter((a) => esDrive(a.url));
+  const general = carpetaUrl ? drive.find((a) => a.url === carpetaUrl) || (esDrive(carpetaUrl) ? { nombre: 'Tu carpeta', url: carpetaUrl } : undefined) : undefined;
+  return {
+    drive: general ? [general, ...drive.filter((a) => a.url !== general.url)] : drive,
+    otros: accesos.filter((a) => !esDrive(a.url) && a.url !== carpetaUrl),
+  };
+}
+
 /** Cuántos accesos se ven arriba, en "A un toque" (además de la bienvenida y su carpeta) */
 export const ACCESOS_ARRIBA = 4;
 
-export type AccessIconKey = 'asana' | 'drive' | 'doc' | 'sheet' | 'calendar' | 'web' | 'instagram' | 'video' | 'design' | 'chart' | 'image' | 'chat' | 'meet' | 'link';
+export type AccessIconKey = 'gdrive' | 'asana' | 'drive' | 'doc' | 'sheet' | 'calendar' | 'web' | 'instagram' | 'video' | 'design' | 'chart' | 'image' | 'chat' | 'meet' | 'link';
 
 /** El sitio del link, para mostrar debajo del nombre (drive.google.com, asana.com…) */
 export function accessHost(url: string): string {
@@ -1097,6 +1112,7 @@ export function accessIcon(nombre: string, url = ''): AccessIconKey {
   const has = (...w: string[]) => w.some((x) => n.includes(x));
   const at = (...h: string[]) => h.some((x) => host.includes(x));
   if (at('asana.com') || has('asana')) return 'asana';
+  if (host === 'drive.google.com') return 'gdrive';
   if (at('docs.google.com') && url.includes('/spreadsheets/')) return 'sheet';
   if (at('docs.google.com') && url.includes('/presentation/')) return 'doc';
   if (at('instagram.com') || has('instagram')) return 'instagram';
@@ -1123,7 +1139,7 @@ export function normalizeLinkInput(raw: string): string {
 }
 
 const ICON_NAME: Record<AccessIconKey, string> = {
-  asana: 'Asana', drive: 'Carpeta de Drive', doc: 'Documento', sheet: 'Planilla', calendar: 'Calendario de contenido', web: '', instagram: 'Instagram',
+  gdrive: 'Carpeta de Drive', asana: 'Asana', drive: 'Carpeta de Drive', doc: 'Documento', sheet: 'Planilla', calendar: 'Calendario de contenido', web: '', instagram: 'Instagram',
   video: 'Video', design: 'Diseño', chart: 'Resultados', image: 'Imágenes', chat: 'WhatsApp', meet: 'Reunión', link: 'Enlace',
 };
 
