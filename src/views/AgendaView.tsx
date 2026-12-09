@@ -103,6 +103,8 @@ interface Props {
   onToggleTask: (taskId: string) => void;
   onToggleMeeting: (meetingId: string) => void;
   onMoveTaskDate: (taskId: string, targetDate: string) => void;
+  /** Mover varias de una vez con un solo aviso */
+  onMoveTasksDate?: (taskIds: string[], targetDate: string) => void;
   onMoveMeetingDate: (meetingId: string, targetDate: string) => void;
   onDeleteTask: (taskId: string) => void;
   onDeleteMeeting: (meetingId: string) => void;
@@ -160,6 +162,7 @@ export const AgendaView: React.FC<Props> = ({
   onToggleTask,
   onToggleMeeting,
   onMoveTaskDate,
+  onMoveTasksDate,
   onMoveMeetingDate,
   onDeleteTask,
   onDeleteMeeting,
@@ -386,14 +389,21 @@ export const AgendaView: React.FC<Props> = ({
   // Quick Rescheduling Actions for Morning Briefing and Day Columns
   const handleMoveOverdueToToday = () => {
     const overdue = tasks.filter(t => t.date < today && !t.completed);
-    overdue.forEach(t => onMoveTaskDate(t.id, today));
+    moveMany(overdue.map(t => t.id), today);
     hapticFeedback.success();
+  };
+
+  // En grupo: un solo aviso ("5 tareas movidas a hoy · Deshacer") si App lo soporta
+  const moveMany = (ids: string[], date: string) => {
+    if (ids.length === 0) return;
+    if (onMoveTasksDate) onMoveTasksDate(ids, date);
+    else ids.forEach(id => onMoveTaskDate(id, date));
   };
 
   const handleMoveTodayPendingToTomorrow = (fromDate: string = today) => {
     const targetTomorrow = addDays(fromDate, 1);
     const pendingTasks = tasks.filter(t => t.date === fromDate && !t.completed);
-    pendingTasks.forEach(t => onMoveTaskDate(t.id, targetTomorrow));
+    moveMany(pendingTasks.map(t => t.id), targetTomorrow);
     hapticFeedback.success();
   };
 

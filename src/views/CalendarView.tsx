@@ -36,7 +36,8 @@ import {
   CalendarDays, 
   ExternalLink,
   Target,
-  Trash2
+  Trash2,
+  Server
 } from 'lucide-react';
 import { 
   getTodayString, 
@@ -52,8 +53,9 @@ import { formatWhatsAppUrl, formatTelUrl } from '../utils/contact';
 import { generateBatchCalendarICS, generateCalendarICS } from '../utils/calendarIcs';
 import { resolveTaskProject } from '../utils/taskProject';
 import { ModalPortal } from '../components/ModalPortal';
+import { calendarCheckable, installmentAlreadyIncome, monthCobrosTotals } from '../utils/calendarMoney';
 
-export type CalendarEventType = 'tarea' | 'reunion' | 'cobro' | 'entrega' | 'inicio' | 'seguimiento';
+export type CalendarEventType = 'tarea' | 'reunion' | 'cobro' | 'vencimiento' | 'entrega' | 'inicio' | 'seguimiento';
 
 export interface UnifiedCalendarEvent {
   id: string;
@@ -212,12 +214,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     });
 
     // 4. Proyectos: Cuotas acordadas / Installments
+    const incomeIds = new Set(incomes.map(i => i.id));
     projects.forEach(p => {
       if (p.archived) return;
 
       // Project Installments (Cuotas fijas)
       if (p.installments && p.installments.length > 0) {
         p.installments.forEach(inst => {
+          // Ya registrada como ingreso: se ve el ingreso y no se cuenta dos veces
+          if (installmentAlreadyIncome(inst, incomeIds)) return;
           list.push({
             id: `installment_${p.id}_${inst.id}`,
             type: 'cobro',
@@ -313,7 +318,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       const categoryTag = fe.category === 'dominios' ? '🌐 Dominio' : fe.category === 'hosting' ? '⚡ Hosting' : fe.category === 'ia' ? '🤖 IA' : '📦 Servicio';
       list.push({
         id: `fixed_expense_${fe.id}`,
-        type: 'cobro',
+        // Plata que sale: no suma en "Cobros"
+        type: 'vencimiento',
         title: `${categoryTag}: ${fe.name}${fe.clientName ? ` (${fe.clientName})` : ''}`,
         date: fe.nextDueDate,
         completed: false,
@@ -376,10 +382,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     const currentMonthKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
     const monthEvents = allEvents.filter(ev => ev.date.startsWith(currentMonthKey));
 
-    let cobrosUSDTotal = 0;
-    let cobrosUSDCobrado = 0;
-    let cobrosARSTotal = 0;
-    let cobrosARSCobrado = 0;
+    const money = monthCobrosTotals(monthEvents, currentMonthKey);
+    const cobrosUSDTotal = money.usdTotal;
+    const cobrosUSDCobrado = money.usdCobrado;
+    const cobrosARSTotal = money.arsTotal;
+    const cobrosARSCobrado = money.arsCobrado;
 
     let tasksTotal = 0;
     let tasksDone = 0;
@@ -388,15 +395,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     let iniciosTotal = 0;
 
     monthEvents.forEach(ev => {
-      if (ev.type === 'cobro' && ev.amount) {
-        if (ev.currency === 'USD') {
-          cobrosUSDTotal += ev.amount;
-          if (ev.completed) cobrosUSDCobrado += ev.amount;
-        } else {
-          cobrosARSTotal += ev.amount;
-          if (ev.completed) cobrosARSCobrado += ev.amount;
-        }
-      } else if (ev.type === 'tarea') {
+      if (ev.type === 'tarea') {
         tasksTotal += 1;
         if (ev.completed) tasksDone += 1;
       } else if (ev.type === 'reunion') {
@@ -552,6 +551,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           dot: 'bg-emerald-400',
           icon: DollarSign,
         };
+      case 'vencimiento':
+        return {
+          label: 'Vencimiento',
+          bg: 'bg-[var(--bg-surface-muted)] border-[var(--border-subtle)] text-[var(--text-secondary)]',
+          badge: 'bg-[var(--bg-surface-muted)] border-[var(--border-subtle)] text-[var(--text-secondary)]',
+          dot: 'bg-[var(--text-tertiary)]',
+          icon: Server,
+        };
       case 'entrega':
         return {
           label: 'Entrega',
@@ -588,16 +595,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   const handleToggleComplete = (ev: UnifiedCalendarEvent) => {
+    // Solo tareas y reuniones de la agenda (los cobros se anotan en Dinero, con su red)
+    if (!calendarCheckable(ev) || !ev.rawItem?.id) return;
     hapticFeedback.light();
-    if (ev.type === 'tarea' && ev.rawItem?.id) {
+    if (ev.type === 'tarea') {
       onToggleTask(ev.rawItem.id);
-      playTaskDone();
-    } else if (ev.type === 'reunion' && ev.rawItem?.id) {
+    } else {
       onToggleMeeting(ev.rawItem.id);
-      playTaskDone();
-    } else if (ev.type === 'cobro' && ev.rawItem?.id && onToggleIncomeStatus) {
-      onToggleIncomeStatus(ev.rawItem.id);
     }
+  };
+
+  // Abrir lo que se toca: tarea o reunión a su detalle, cobros a Dinero, lo demás a la ficha
+  const openEvent = (ev: UnifiedCalendarEvent) => {
+    if (!onNavigate) return;
+    if (ev.id.startsWith('task_')) onNavigate(`/agenda/tarea/${ev.rawItem.id}`);
+    else if (ev.id.startsWith('meeting_')) onNavigate(`/agenda/reunion/${ev.rawItem.id}`);
+    else if (ev.type === 'cobro' || ev.type === 'vencimiento') onNavigate('/dinero');
+    else if (ev.projectId) onNavigate(`/clientes/${ev.projectId}`);
   };
 
   // Export Month to Apple/Google Calendar (.ics)
@@ -764,12 +778,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar text-xs font-semibold min-w-0 w-full max-w-full overscroll-x-contain touch-pan-x">
             {[
               { id: 'todos', label: 'Todos' },
-              { id: 'cobro', label: '💰 Cobros' },
-              { id: 'tarea', label: '📋 Tareas' },
-              { id: 'reunion', label: '🤝 Reuniones' },
-              { id: 'entrega', label: '🚀 Entregas' },
-              { id: 'inicio', label: '⚡ Inicios' },
-              { id: 'seguimiento', label: '🎯 Seguimiento' },
+              { id: 'cobro', label: 'Cobros' },
+              { id: 'vencimiento', label: 'Vencimientos' },
+              { id: 'tarea', label: 'Tareas' },
+              { id: 'reunion', label: 'Reuniones' },
+              { id: 'entrega', label: 'Entregas' },
+              { id: 'inicio', label: 'Inicios' },
+              { id: 'seguimiento', label: 'Seguimiento' },
             ].map(f => (
               <button
                 key={f.id}
@@ -876,7 +891,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </span>
           </div>
           <div className="text-sm sm:text-base font-black text-white truncate">
-            {monthStats.meetingsTotal} {monthStats.meetingsTotal === 1 ? 'cita' : 'citas'}
+            {monthStats.meetingsTotal} {monthStats.meetingsTotal === 1 ? 'reunión' : 'reuniones'}
           </div>
         </div>
 
@@ -1004,18 +1019,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleComplete(ev)}
-                              className="mt-0.5 text-zinc-400 hover:text-white transition shrink-0 cursor-pointer"
-                              title={ev.completed ? 'Marcar pendiente' : 'Marcar completado'}
-                            >
-                              {ev.completed ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                              ) : (
-                                <Circle className="w-4 h-4 text-zinc-500" />
-                              )}
-                            </button>
+                            {calendarCheckable(ev) ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleComplete(ev)}
+                                className="mt-0.5 text-zinc-400 hover:text-white transition shrink-0 cursor-pointer"
+                                title={ev.completed ? 'Marcar pendiente' : 'Marcar hecha'}
+                              >
+                                {ev.completed ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                                ) : (
+                                  <Circle className="w-4 h-4 text-zinc-500" />
+                                )}
+                              </button>
+                            ) : (
+                              <cfg.icon className="mt-0.5 w-4 h-4 shrink-0 text-zinc-500" aria-hidden="true" />
+                            )}
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1029,7 +1048,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 )}
                               </div>
                               <h4 className={`text-xs font-bold text-zinc-100 ${ev.completed ? 'line-through text-zinc-400' : ''}`}>
-                                {ev.title}
+                                {onNavigate ? (
+                                  <button type="button" onClick={() => openEvent(ev)} className="text-left hover:underline cursor-pointer">
+                                    {ev.title}
+                                  </button>
+                                ) : ev.title}
                               </h4>
                               {(ev.projectName || (ev as any).clientName) && (
                                 <p className="text-[11px] text-zinc-400 truncate">
@@ -1259,18 +1282,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleComplete(ev)}
-                              className="mt-0.5 text-zinc-400 hover:text-white transition shrink-0 cursor-pointer"
-                              title={ev.completed ? 'Marcar pendiente' : 'Marcar completado'}
-                            >
-                              {ev.completed ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                              ) : (
-                                <Circle className="w-4 h-4 text-zinc-500" />
-                              )}
-                            </button>
+                            {calendarCheckable(ev) ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleComplete(ev)}
+                                className="mt-0.5 text-zinc-400 hover:text-white transition shrink-0 cursor-pointer"
+                                title={ev.completed ? 'Marcar pendiente' : 'Marcar hecha'}
+                              >
+                                {ev.completed ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                                ) : (
+                                  <Circle className="w-4 h-4 text-zinc-500" />
+                                )}
+                              </button>
+                            ) : (
+                              <cfg.icon className="mt-0.5 w-4 h-4 shrink-0 text-zinc-500" aria-hidden="true" />
+                            )}
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1284,7 +1311,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 )}
                               </div>
                               <h4 className={`text-xs font-bold text-zinc-100 ${ev.completed ? 'line-through text-zinc-400' : ''}`}>
-                                {ev.title}
+                                {onNavigate ? (
+                                  <button type="button" onClick={() => openEvent(ev)} className="text-left hover:underline cursor-pointer">
+                                    {ev.title}
+                                  </button>
+                                ) : ev.title}
                               </h4>
                               {(ev.projectName || (ev as any).clientName) && (
                                 <p className="text-[11px] text-zinc-400 truncate">
@@ -1466,7 +1497,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             )}
                           </button>
                         )}
-                        {ev.type === 'reunion' && (
+                        {ev.type === 'reunion' && calendarCheckable(ev) && (
                           <button
                             type="button"
                             onClick={() => onToggleMeeting(ev.rawItem.id)}
@@ -1478,6 +1509,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               <Circle className="w-5 h-5 text-sky-400" />
                             )}
                           </button>
+                        )}
+                        {((ev.type === 'reunion' && !calendarCheckable(ev)) || ev.type === 'vencimiento') && (
+                          <div className="mt-0.5 p-1 text-[var(--text-tertiary)]">
+                            <cfg.icon className="w-5 h-5" />
+                          </div>
                         )}
                         {ev.type === 'cobro' && (
                           <div className="mt-0.5 p-1 rounded-lg text-emerald-400">
@@ -1658,7 +1694,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             )}
                           </button>
                         )}
-                        {ev.type === 'reunion' && (
+                        {ev.type === 'reunion' && calendarCheckable(ev) && (
                           <button
                             type="button"
                             onClick={() => onToggleMeeting(ev.rawItem.id)}
@@ -1670,6 +1706,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               <Circle className="w-5 h-5 text-sky-400" />
                             )}
                           </button>
+                        )}
+                        {((ev.type === 'reunion' && !calendarCheckable(ev)) || ev.type === 'vencimiento') && (
+                          <div className="mt-0.5 p-1 text-[var(--text-tertiary)]">
+                            <cfg.icon className="w-5 h-5" />
+                          </div>
                         )}
                         {ev.type === 'cobro' && (
                           <div className="mt-0.5 text-emerald-400">
@@ -1755,7 +1796,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         })()}
 
                         {/* Direct Delete Button for Task or Meeting */}
-                        {ev.type === 'tarea' && onDeleteTask && (
+                        {ev.type === 'tarea' && calendarCheckable(ev) && onDeleteTask && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1770,7 +1811,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           </button>
                         )}
 
-                        {ev.type === 'reunion' && onDeleteMeeting && (
+                        {ev.type === 'reunion' && calendarCheckable(ev) && onDeleteMeeting && (
                           <button
                             type="button"
                             onClick={(e) => {
