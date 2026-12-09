@@ -397,7 +397,8 @@ async function runJob(job: string, options: { dryRun?: boolean } = {}): Promise<
       const html = buildReminderMessage(r);
       sent += await deliver(html, htmlToPush(html, 'Recordatorio', '/agenda', `aviso-${r.id}`));
       // Marca para no repetir; se limpia sola si se reprograma (ver firestoreService)
-      await db.collection(r.kind === 'reunion' ? 'meetings' : 'tasks').doc(r.id).set({ telegramReminded: true }, { merge: true });
+      // update (no set): si la borraste en los últimos minutos, no se revive vacía
+      await db.collection(r.kind === 'reunion' ? 'meetings' : 'tasks').doc(r.id).update({ telegramReminded: true }).catch(() => undefined);
     }
     // Que la próxima vuelta lea la marca y no repita el aviso
     if (sent) for (const k of [...memoria.keys()]) if (k.startsWith('tasks:') || k.startsWith('meetings:')) memoria.delete(k);

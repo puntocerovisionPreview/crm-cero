@@ -1,5 +1,5 @@
 import type express from 'express';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
 import { getApps } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
@@ -7,6 +7,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import { todayLocal } from '../src/utils/dates';
 import { isPrivateIntegrationDocument } from '../src/automation/webRecipe';
+import { driveClient, driveRequest } from './driveOAuth';
+import { ensureFolder } from './driveFiles';
 
 /**
  * LA APP SE CUIDA SOLA
@@ -73,10 +75,54 @@ function plain(v: any): any {
   return v;
 }
 
+/** Carpeta privada de Drive (de Juan, sin compartir) donde van los respaldos */
+export const CARPETA_RESPALDOS = '.CERO CRM · Respaldos (privado, no compartir)';
+
+/**
+ * Dónde se guarda el respaldo: en tu Google Drive (desde el 09/12/2026; el Storage de Firebase
+ * nunca se activó porque pide el plan pago, y el respaldo fallaba todos los días desde el 20/11).
+ * Se fija ANTES de leer la base: si no hay dónde guardarlo, no gasta lecturas.
+ */
+async function destinoRespaldo(db: Firestore): Promise<'drive' | 'storage'> {
+  try {
+    await driveClient(db);
+    return 'drive';
+  } catch (driveErr) {
+    const b = bucket();
+    const [existe] = b ? await b.exists().catch(() => [false]) : [false];
+    if (existe) return 'storage';
+    throw new Error(`no hay dónde guardarlo: ${(driveErr as Error).message}`);
+  }
+}
+
+async function guardarEnDrive(db: Firestore, nombre: string, body: Buffer): Promise<string> {
+  const carpeta = await ensureFolder(db, 'respaldos:carpeta', CARPETA_RESPALDOS);
+  const boundary = `cero${randomBytes(12).toString('hex')}`;
+  const meta = JSON.stringify({ name: nombre, parents: [carpeta] });
+  const multipart = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/gzip\r\n\r\n`),
+    body,
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  const client = await driveClient(db);
+  const subido = (await client.request<{ id: string }>({
+    url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body: multipart,
+    timeout: 120000,
+  })).data;
+  // Se guardan los últimos 8
+  const q = encodeURIComponent(`'${carpeta}' in parents and trashed = false`);
+  const lista = await driveRequest<{ files: { id: string; name: string }[] }>(db, `files?q=${q}&fields=files(id,name)&orderBy=name&pageSize=100`);
+  const viejos = (lista.files || []).filter((x) => x.name.endsWith('.json.gz')).sort((a, b) => a.name.localeCompare(b.name)).slice(0, -KEEP_BACKUPS);
+  await Promise.all(viejos.map((x) => driveRequest(db, `files/${x.id}`, 'DELETE').catch(() => undefined)));
+  return `drive:${subido.id}`;
+}
+
 /** Copia completa de la base (todas las colecciones, con subcolecciones de primer nivel). */
 export async function runBackup(db: Firestore): Promise<{ path: string; docs: number; bytes: number }> {
-  const b = bucket();
-  if (!b) throw new Error('No hay bucket de Storage configurado');
+  const destino = await destinoRespaldo(db);
   const out: Record<string, Record<string, any>> = {};
   let docs = 0;
   for (const col of await db.listCollections()) {
@@ -89,13 +135,17 @@ export async function runBackup(db: Firestore): Promise<{ path: string; docs: nu
     }
   }
   const body = gzipSync(Buffer.from(JSON.stringify({ createdAt: new Date().toISOString(), database: firebaseConfig.firestoreDatabaseId, collections: out })));
-  const path = `${BACKUP_PREFIX}crm-${todayLocal()}.json.gz`;
-  await b.file(path).save(body, { contentType: 'application/gzip', resumable: false });
-
-  // Se guardan los últimos 8
-  const [files] = await b.getFiles({ prefix: BACKUP_PREFIX });
-  const old = files.map((f) => f.name).filter((n) => n.endsWith('.json.gz')).sort().slice(0, -KEEP_BACKUPS);
-  await Promise.all(old.map((n) => b.file(n).delete().catch(() => undefined)));
+  let path = `${BACKUP_PREFIX}crm-${todayLocal()}.json.gz`;
+  if (destino === 'drive') {
+    path = await guardarEnDrive(db, `crm-${todayLocal()}.json.gz`, body);
+  } else {
+    const b = bucket()!;
+    await b.file(path).save(body, { contentType: 'application/gzip', resumable: false });
+    // Se guardan los últimos 8
+    const [files] = await b.getFiles({ prefix: BACKUP_PREFIX });
+    const old = files.map((f) => f.name).filter((n) => n.endsWith('.json.gz')).sort().slice(0, -KEEP_BACKUPS);
+    await Promise.all(old.map((n) => b.file(n).delete().catch(() => undefined)));
+  }
 
   await healthRef(db).set({ backup: { lastAt: new Date().toISOString(), path, docs, bytes: body.length, ok: true, error: null } }, { merge: true });
   return { path, docs, bytes: body.length };
@@ -175,6 +225,12 @@ export function registerHealthRoutes(
 
   // Link temporal (10 min) para descargar el último respaldo
   app.get('/api/health/backup/latest', requireOwner, async (_req, res) => {
+    const db = getDb();
+    // Respaldo en Drive: el link abre el archivo en tu Drive
+    const ultimo = db ? (((await healthRef(db).get()).data() as any)?.backup?.path as string | undefined) : undefined;
+    if (ultimo?.startsWith('drive:')) {
+      return res.json({ url: `https://drive.google.com/file/d/${ultimo.slice(6)}/view`, name: 'Último respaldo (en tu Drive)' });
+    }
     const b = bucket();
     if (!b) return res.status(404).json({ error: 'Sin respaldos todavía' });
     try {

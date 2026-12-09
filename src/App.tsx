@@ -77,6 +77,7 @@ import {
   saveMeetingToFirestore,
   updateMeetingInFirestore,
   deleteMeetingFromFirestore,
+  ignorarEventoDeCalendar,
   subscribeProjects,
   saveProjectToFirestore,
   updateProjectInFirestore,
@@ -1743,6 +1744,9 @@ export default function App() {
       });
     } catch (err) {
       console.error('Error deleting task:', err);
+      // No se borró en la nube: vuelve a la lista (antes desaparecía y reaparecía sola más tarde)
+      if (taskToDelete) setTasks(prev => (prev.some(x => x.id === taskToDelete.id) ? prev : [...prev, taskToDelete]));
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 
@@ -2110,7 +2114,10 @@ export default function App() {
     playItemDeleted();
     try {
       await deleteMeetingFromFirestore(meetingId);
-      if (meetingToDelete?.googleEventId && shouldUseBrowserCalendar()) {
+      // Traída de tu Google Calendar: se anota para que la sincronización no la vuelva a traer
+      if (meetingToDelete?.googleEventId && meetingToDelete.id.startsWith('gcal_')) {
+        ignorarEventoDeCalendar(meetingToDelete.googleEventId).catch(err => console.warn('No se pudo anotar el evento ignorado:', err));
+      } else if (meetingToDelete?.googleEventId && shouldUseBrowserCalendar()) {
         void deleteGoogleCalendarEventInBrowser(meetingToDelete.googleEventId);
       }
       requestCalendarSync();
@@ -2122,6 +2129,9 @@ export default function App() {
       });
     } catch (err) {
       console.error('Error deleting meeting:', err);
+      // No se borró en la nube: vuelve a la lista (antes desaparecía y reaparecía sola más tarde)
+      if (meetingToDelete) setMeetings(prev => (prev.some(x => x.id === meetingToDelete.id) ? prev : [...prev, meetingToDelete]));
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 
@@ -2297,6 +2307,9 @@ export default function App() {
       });
     } catch (err) {
       console.error('Error deleting project:', err);
+      // No se borró en la nube: vuelve a la lista (antes desaparecía y reaparecía sola más tarde)
+      if (projectToDelete) setProjects(prev => (prev.some(x => x.id === projectToDelete.id) ? prev : [...prev, projectToDelete]));
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 
@@ -2570,6 +2583,9 @@ export default function App() {
       });
     } catch (err) {
       console.error('Error deleting income:', err);
+      // No se borró en la nube: vuelve a la lista (antes desaparecía y reaparecía sola más tarde)
+      if (incomeToDelete) setIncomes(prev => (prev.some(x => x.id === incomeToDelete.id) ? prev : [...prev, incomeToDelete]));
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 
@@ -2636,6 +2652,9 @@ export default function App() {
       });
     } catch (err) {
       console.error('Error deleting expense:', err);
+      // No se borró en la nube: vuelve a la lista (antes desaparecía y reaparecía sola más tarde)
+      if (expenseToDelete) setExpenses(prev => (prev.some(x => x.id === expenseToDelete.id) ? prev : [...prev, expenseToDelete]));
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 
@@ -2763,6 +2782,7 @@ export default function App() {
       await deleteWeeklyGoalFromFirestore(id);
     } catch (err) {
       console.error('Error deleting weekly goal:', err);
+      showToast('No se pudo borrar: revisá la conexión y probá de nuevo');
     }
   };
 

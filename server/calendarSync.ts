@@ -130,12 +130,34 @@ export function eventToLocal(ev: any): { date: string; time: string; durationHou
   };
 }
 
+/** Eventos de Google que borraste en el CRM: no se vuelven a traer (Juan, 09/12/2026) */
+export const IGNORADOS_DOC = 'calendar_ignorados';
+
+/**
+ * Un evento de Google sin reunión del CRM, ¿se trae como reunión nueva?
+ * No: los que se repiten (rutinas tuyas: traían una "Reunión" por día a las 8:30),
+ * ni los que ya borraste en el CRM, ni los cancelados o de día completo.
+ */
+export function seTrae(ev: any, ignorados: Set<string>): boolean {
+  if (!ev || ev.status === 'cancelled') return false;
+  if (ev.extendedProperties?.private?.ceroMeetingId) return false;
+  if (ev.recurringEventId || ev.recurrence) return false;
+  if (ignorados.has(ev.id)) return false;
+  return !!ev.start?.dateTime;
+}
+
+/** Reunión traída de una repetición de Google, sin tocar: se saca del CRM (en tu Calendar queda igual) */
+export function esRepeticionTraida(m: MeetingDoc & { projectId?: string }, ev: any): boolean {
+  return m.id.startsWith('gcal_') && !m.completed && !m.projectId && !!ev?.recurringEventId && !ev.extendedProperties?.private?.ceroMeetingId;
+}
+
 export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } = {}) {
   const calendarId = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || '');
   const today = todayLocal();
   const from = addDays(today, -1);
   const to = addDays(today, 60);
-  const stats = { createdInGoogle: 0, updatedInGoogle: 0, deletedInGoogle: 0, createdInCrm: 0, updatedInCrm: 0 };
+  const stats = { createdInGoogle: 0, updatedInGoogle: 0, deletedInGoogle: 0, createdInCrm: 0, updatedInCrm: 0, removedInCrm: 0 };
+  const ignorados = new Set<string>((((await db.collection('settings').doc(IGNORADOS_DOC).get()).data() as any)?.ids) || []);
 
   const meetingsSnap = await db.collection('meetings').get();
   const meetings = new Map<string, MeetingDoc>();
@@ -183,10 +205,10 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
       if (remoteHash !== linked.googleSyncHash && meetingHash(linked) === linked.googleSyncHash) {
         stats.updatedInCrm++;
         if (!opts.dryRun) {
-          await db.collection('meetings').doc(linked.id).set(
-            { title: remote.title, date: remote.date, time: remote.time, durationHours: remote.durationHours, googleSyncHash: remoteHash, reminderNotified: false, telegramReminded: false },
-            { merge: true }
-          );
+          // update (no set): si la borraste recién, no se revive
+          await db.collection('meetings').doc(linked.id).update(
+            { title: remote.title, date: remote.date, time: remote.time, durationHours: remote.durationHours, googleSyncHash: remoteHash, reminderNotified: false, telegramReminded: false }
+          ).catch(() => undefined);
         }
         linked.title = remote.title;
         linked.date = remote.date;
@@ -194,7 +216,7 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
         linked.durationHours = remote.durationHours;
         linked.googleSyncHash = remoteHash;
       }
-    } else if (!ceroId && ![...meetings.values()].some((m) => m.date === local.date && m.time === local.time && !m.completed)) {
+    } else if (seTrae(ev, ignorados) && ![...meetings.values()].some((m) => m.date === local.date && m.time === local.time && !m.completed)) {
       // (si ya hay una reunión a esa misma hora — por ejemplo, la que creó Calendly — no se duplica)
       // Evento nuevo creado en Google (por ejemplo, un turno reservado)
       const id = `gcal_${ev.id}`.slice(0, 120);
@@ -218,6 +240,16 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
     }
   }
 
+  // 1a) Las repeticiones de Google que se trajeron antes (las "Reunión" de las 8:30) se sacan del CRM
+  const eventoPorId = new Map(events.map((ev) => [ev.id, ev]));
+  for (const m of [...meetings.values()]) {
+    const ev = m.googleEventId ? eventoPorId.get(m.googleEventId) : undefined;
+    if (!ev || !esRepeticionTraida(m as any, ev)) continue;
+    stats.removedInCrm++;
+    meetings.delete(m.id);
+    if (!opts.dryRun) await db.collection('meetings').doc(m.id).delete();
+  }
+
   // 1b) Un mismo encuentro con más de un evento (lo crearon el navegador y el servidor a la vez):
   // la reunión se queda con uno y los demás se borran. Si todavía no tenía evento, toma el que ya existe.
   const byCero = new Map<string, any[]>();
@@ -231,7 +263,7 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
     const keep = list.find((ev) => ev.id === m.googleEventId) || list[0];
     if (m.googleEventId !== keep.id) {
       m.googleEventId = keep.id;
-      if (!opts.dryRun) await db.collection('meetings').doc(m.id).set({ googleEventId: keep.id }, { merge: true });
+      if (!opts.dryRun) await db.collection('meetings').doc(m.id).update({ googleEventId: keep.id }).catch(() => undefined);
     }
     for (const dup of list.filter((ev) => ev.id !== keep.id)) {
       stats.deletedInGoogle++;
@@ -270,12 +302,12 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
       inviteError = 'Para invitar al cliente, conectá tu cuenta de Google con permiso de Calendar (Ajustes → Automatizaciones).';
     }
     if (!saved) saved = await gcal(path, { method, body: JSON.stringify(meetingToEvent(m)) });
-    await db.collection('meetings').doc(m.id).set({
+    await db.collection('meetings').doc(m.id).update({
       ...(m.googleEventId ? {} : { googleEventId: saved.id }),
       googleSyncHash: hash,
       googleInviteHash: inviteError ? m.googleInviteHash || '' : invite,
       googleInviteError: inviteError,
-    }, { merge: true });
+    }).catch(() => undefined); // si la borraste mientras tanto, no se revive (el paso 3 borra el evento en la próxima vuelta)
   }
 
   // 3) Reuniones borradas en el CRM → borrar su evento (solo eventos creados por el CRM)

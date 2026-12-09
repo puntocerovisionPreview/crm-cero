@@ -12,6 +12,11 @@ import {
   runTransaction,
   serverTimestamp,
   deleteField,
+  FieldPath,
+  arrayUnion,
+  query,
+  limit,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { deepSanitize } from './sanitize';
@@ -79,6 +84,49 @@ function sanitize<T extends Record<string, any>>(data: T): T {
 }
 
 // --- Normalizadores de Documentos de Firestore a Estado React ---
+
+/**
+ * Lo que se cambia, campo por campo (los objetos se abren: { a: { b: 1 } } → a.b = 1),
+ * para que actualizar un campo no pise el resto, igual que antes con setDoc + merge.
+ */
+export function aCampos(data: Record<string, any>, prefijo: string[] = []): [string[], any][] {
+  const out: [string[], any][] = [];
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    const ruta = [...prefijo, k];
+    if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+      // un objeto vacío no cambia nada (con merge tampoco borraba lo que había)
+      out.push(...aCampos(v, ruta));
+    } else {
+      out.push([ruta, v]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Actualiza algo que YA existe. Si se borró (en otra pestaña, el celular o el servidor), no lo revive:
+ * antes, un cambio tardío (por ejemplo "ya avisé el recordatorio") volvía a crear la tarea o la reunión borrada.
+ */
+export async function actualizarSiExiste(ref: DocumentReference, data: Record<string, any>): Promise<void> {
+  const campos = aCampos(data);
+  if (!campos.length) return;
+  const resto = campos.slice(1).flatMap(([ruta, v]) => [new FieldPath(...ruta), v]);
+  try {
+    await updateDoc(ref, new FieldPath(...campos[0][0]), campos[0][1], ...resto);
+  } catch (err: any) {
+    if (err?.code === 'not-found') {
+      console.warn(`[sync] ${ref.path} ya no existe: no se revive`);
+      return;
+    }
+    throw err;
+  }
+}
+
+/** Una reunión traída de tu Google Calendar que borraste: el servidor no la vuelve a traer */
+export async function ignorarEventoDeCalendar(googleEventId: string): Promise<void> {
+  await setDoc(doc(db, 'settings', 'calendar_ignorados'), { ids: arrayUnion(googleEventId) }, { merge: true });
+}
 
 export function normalizeProject(raw: any, id: string): Project {
   if (!raw || typeof raw !== 'object') {
@@ -285,7 +333,7 @@ export async function updateTaskInFirestore(taskId: string, updates: Partial<Age
   if ('projectName' in updates && (updates.projectName === undefined || updates.projectName === null || updates.projectName === '')) {
     payload.projectName = deleteField();
   }
-  await setDoc(doc(db, 'tasks', taskId), deepSanitize(payload), { merge: true });
+  await actualizarSiExiste(doc(db, 'tasks', taskId), deepSanitize(payload));
 }
 
 export async function deleteTaskFromFirestore(taskId: string): Promise<void> {
@@ -347,7 +395,7 @@ export async function updateMeetingInFirestore(meetingId: string, updates: Parti
   if ('projectName' in updates && (updates.projectName === undefined || updates.projectName === null || updates.projectName === '')) {
     payload.projectName = deleteField();
   }
-  await setDoc(doc(db, 'meetings', meetingId), deepSanitize(payload), { merge: true });
+  await actualizarSiExiste(doc(db, 'meetings', meetingId), deepSanitize(payload));
 }
 
 export async function deleteMeetingFromFirestore(meetingId: string): Promise<void> {
@@ -399,7 +447,7 @@ export async function saveProjectToFirestore(project: Project): Promise<void> {
 }
 
 export async function updateProjectInFirestore(projectId: string, updates: Partial<Project>): Promise<void> {
-  await setDoc(doc(db, 'projects', projectId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'projects', projectId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deleteProjectFromFirestore(projectId: string): Promise<void> {
@@ -619,7 +667,7 @@ export async function updateIncomeInFirestore(incomeId: string, updates: Partial
     sanitized.date = toSafeDateString(sanitized.date);
     sanitized.month = monthOf(sanitized.date);
   }
-  await setDoc(doc(db, 'incomes', incomeId), sanitized, { merge: true });
+  await actualizarSiExiste(doc(db, 'incomes', incomeId), sanitized);
 }
 
 export async function deleteIncomeFromFirestore(incomeId: string): Promise<void> {
@@ -665,7 +713,7 @@ export async function updateExpenseInFirestore(expenseId: string, updates: Parti
     sanitized.date = toSafeDateString(sanitized.date);
     sanitized.month = monthOf(sanitized.date);
   }
-  await setDoc(doc(db, 'expenses', expenseId), sanitized, { merge: true });
+  await actualizarSiExiste(doc(db, 'expenses', expenseId), sanitized);
 }
 
 export async function deleteExpenseFromFirestore(expenseId: string): Promise<void> {
@@ -730,7 +778,7 @@ export async function updateStudioFixedExpenseInFirestore(id: string, updates: P
   if (sanitized.nextDueDate) {
     sanitized.nextDueDate = toSafeDateString(sanitized.nextDueDate);
   }
-  await setDoc(doc(db, 'studioFixedExpenses', id), sanitized, { merge: true });
+  await actualizarSiExiste(doc(db, 'studioFixedExpenses', id), sanitized);
 }
 
 export async function deleteStudioFixedExpenseFromFirestore(id: string): Promise<void> {
@@ -772,7 +820,7 @@ export async function saveWeeklyGoalToFirestore(goal: WeeklyGoal): Promise<void>
 }
 
 export async function updateWeeklyGoalInFirestore(goalId: string, updates: Partial<WeeklyGoal>): Promise<void> {
-  await setDoc(doc(db, 'weeklyGoals', goalId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'weeklyGoals', goalId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deleteWeeklyGoalFromFirestore(goalId: string): Promise<void> {
@@ -1233,15 +1281,17 @@ export async function syncLocalDataWithFirestore(
   localTimeLogs: TimeLog[] = []
 ): Promise<{ uploaded: number }> {
   try {
-    // 1. Verificamos si la base remota de Firestore ya tiene información
+    // 1. Verificamos si la base remota de Firestore ya tiene información.
+    // Alcanza con 1 documento por colección: antes se leía la base entera en cada apertura del CRM (cupo gratis).
+    const uno = (nombre: string) => getDocs(query(collection(db, nombre), limit(1)));
     const [tasksSnap, meetingsSnap, projectsSnap, incomesSnap, expensesSnap, goalsSnap, logsSnap] = await Promise.all([
-      getDocs(collection(db, 'tasks')),
-      getDocs(collection(db, 'meetings')),
-      getDocs(collection(db, 'projects')),
-      getDocs(collection(db, 'incomes')),
-      getDocs(collection(db, 'expenses')),
-      getDocs(collection(db, 'weeklyGoals')),
-      getDocs(collection(db, 'timeLogs')),
+      uno('tasks'),
+      uno('meetings'),
+      uno('projects'),
+      uno('incomes'),
+      uno('expenses'),
+      uno('weeklyGoals'),
+      uno('timeLogs'),
     ]);
 
     const totalRemoteDocs =
@@ -1402,7 +1452,7 @@ export async function saveNoteToFirestore(note: SecondBrainNote): Promise<void> 
 }
 
 export async function updateNoteInFirestore(noteId: string, updates: Partial<SecondBrainNote>): Promise<void> {
-  await setDoc(doc(db, 'notes', noteId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'notes', noteId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deleteNoteFromFirestore(noteId: string): Promise<void> {
@@ -1472,7 +1522,7 @@ export async function savePersonalAccountToFirestore(account: PersonalAccount): 
 }
 
 export async function updatePersonalAccountInFirestore(accountId: string, updates: Partial<PersonalAccount>): Promise<void> {
-  await setDoc(doc(db, 'personal_accounts', accountId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_accounts', accountId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deletePersonalAccountFromFirestore(accountId: string): Promise<void> {
@@ -1508,7 +1558,7 @@ export async function savePersonalCategoryToFirestore(category: PersonalCategory
 }
 
 export async function updatePersonalCategoryInFirestore(categoryId: string, updates: Partial<PersonalCategory>): Promise<void> {
-  await setDoc(doc(db, 'personal_categories', categoryId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_categories', categoryId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deletePersonalCategoryFromFirestore(categoryId: string): Promise<void> {
@@ -1554,7 +1604,7 @@ export async function updatePersonalTransactionInFirestore(transactionId: string
   if ('taskId' in updates && !updates.taskId) payload.taskId = deleteField();
   if ('noteId' in updates && !updates.noteId) payload.noteId = deleteField();
   if ('studyItemId' in updates && !updates.studyItemId) payload.studyItemId = deleteField();
-  await setDoc(doc(db, 'personal_transactions', transactionId), deepSanitize(payload), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_transactions', transactionId), deepSanitize(payload));
 }
 
 export async function deletePersonalTransactionFromFirestore(transactionId: string): Promise<void> {
@@ -1590,7 +1640,7 @@ export async function savePersonalRecurringToFirestore(recurring: PersonalRecurr
 }
 
 export async function updatePersonalRecurringInFirestore(recurringId: string, updates: Partial<PersonalRecurring>): Promise<void> {
-  await setDoc(doc(db, 'personal_recurrings', recurringId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_recurrings', recurringId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deletePersonalRecurringFromFirestore(recurringId: string): Promise<void> {
@@ -1625,7 +1675,7 @@ export async function savePersonalBudgetToFirestore(budget: PersonalBudget): Pro
 }
 
 export async function updatePersonalBudgetInFirestore(budgetId: string, updates: Partial<PersonalBudget>): Promise<void> {
-  await setDoc(doc(db, 'personal_budgets', budgetId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_budgets', budgetId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deletePersonalBudgetFromFirestore(budgetId: string): Promise<void> {
@@ -1661,7 +1711,7 @@ export async function savePersonalSavingsGoalToFirestore(goal: SavingsGoal): Pro
 }
 
 export async function updatePersonalSavingsGoalInFirestore(goalId: string, updates: Partial<SavingsGoal>): Promise<void> {
-  await setDoc(doc(db, 'personal_savings_goals', goalId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_savings_goals', goalId), deepSanitize({ ...updates, updatedAt: serverTimestamp() }));
 }
 
 export async function deletePersonalSavingsGoalFromFirestore(goalId: string): Promise<void> {
@@ -1701,7 +1751,7 @@ export async function updatePersonalStudyItemInFirestore(itemId: string, updates
   if ('noteId' in updates && !updates.noteId) payload.noteId = deleteField();
   if ('projectId' in updates && !updates.projectId) payload.projectId = deleteField();
   if ('projectName' in updates && !updates.projectName) payload.projectName = deleteField();
-  await setDoc(doc(db, 'personal_study_items', itemId), deepSanitize(payload), { merge: true });
+  await actualizarSiExiste(doc(db, 'personal_study_items', itemId), deepSanitize(payload));
 }
 
 export async function deletePersonalStudyItemFromFirestore(itemId: string): Promise<void> {
