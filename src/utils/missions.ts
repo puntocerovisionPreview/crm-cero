@@ -182,9 +182,13 @@ export function migrateGoalsToMissions(goals: WeeklyGoal[]): WeeklyMission[] {
   return (goals || []).map((goal, index) => {
     // Si ya tiene los atributos de WeeklyMission, mantenerlos
     const existingMission = goal as WeeklyMission;
-    if (existingMission.resultadoEsperado && existingMission.frente && existingMission.tipo && existingMission.pasos) {
+    // Ya es misión (tiene tipo y lista de pasos, aunque esté vacía): se respeta tal cual.
+    // Antes pedía también resultado y frente, y un objetivo creado con un solo campo
+    // se volvía a "migrar" y le aparecían 3 pasos inventados.
+    if (existingMission.tipo && Array.isArray(existingMission.pasos)) {
       return {
         ...existingMission,
+        frente: existingMission.frente || 'Otros',
         orden: existingMission.orden ?? index,
         estado: existingMission.estado || (existingMission.completed ? 'terminada' : 'activa'),
         diasPlanificados: existingMission.diasPlanificados || ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'],
@@ -360,7 +364,7 @@ export function calculateWeekRitmo(
       diasTranscurridos: mission.diasPlanificados?.length || 5,
       totalDiasPlanificados: mission.diasPlanificados?.length || 5,
       estado: 'terminada',
-      mensaje: 'Misión cumplida',
+      mensaje: 'Lograda',
       isAlert: false,
     };
   }
@@ -393,7 +397,7 @@ export function calculateWeekRitmo(
       diasTranscurridos: 0,
       totalDiasPlanificados: totalDias,
       estado: 'al_dia',
-      mensaje: `Planificada para ${totalDias} días`,
+      mensaje: 'Todavía no arrancó',
       isAlert: false,
     };
   }
@@ -405,7 +409,8 @@ export function calculateWeekRitmo(
     isAlert = true;
   }
 
-  const mensaje = `Debería ir en ${deberiaIrEnPct}% · va en ${avanceRealPct}%`;
+  // Sin jerga (antes: "Debería ir en 100% · va en 0%")
+  const mensaje = estado === 'demorada' ? 'Viene atrasada' : estado === 'adelantada' ? 'Vas adelantado' : 'Vas al día';
 
   return {
     deberiaIrEnPct,
@@ -621,4 +626,139 @@ export function checkMissionLimit(
   }
 
   return { allowed: true, currentCount: 0, maxLimit: 999 };
+}
+
+// ---------- "Esta semana quiero lograr": una sola lista ----------
+// La fuente es la colección de misiones (weeklyGoals). Semana, Escritorio y el widget de Hoy
+// muestran lo mismo: los objetivos de la semana que no son cobros ni se descartaron o pasaron.
+// Las propuestas de la revisión del viernes (doc escritorio) se muestran como sugerencias
+// y con un toque se convierten en objetivo (el doc no se toca).
+
+export const OBJETIVOS_MAX = 3;
+
+/** Un cobro (automático o a mano) es un recordatorio, no un objetivo */
+export const esCobro = (m: Pick<WeeklyMission, 'tipo' | 'isAutoCobro'>) => m.tipo === 'cobro' || !!m.isAutoCobro;
+
+export const objetivoHecho = (m: Pick<WeeklyMission, 'completed' | 'estado'>) => !!m.completed || m.estado === 'terminada';
+
+/** Los objetivos de la semana, en orden (si alguna semana vieja tiene más de 3, se ven todos) */
+export function objetivosDeLaSemana(missions: WeeklyMission[], weekStart: string): WeeklyMission[] {
+  return (missions || [])
+    .filter(m => m.weekStart === weekStart && !esCobro(m) && m.estado !== 'descartada' && m.estado !== 'arrastrada')
+    .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+}
+
+/** Lo que cambia al tildar o destildar un objetivo (completed y estado van juntos) */
+export function alternarObjetivo(m: Pick<WeeklyMission, 'completed' | 'estado'>): Pick<WeeklyMission, 'completed' | 'estado'> {
+  return objetivoHecho(m) ? { completed: false, estado: 'activa' } : { completed: true, estado: 'terminada' };
+}
+
+export interface ExtrasObjetivo {
+  projectId?: string;
+  frente?: MissionFrente;
+  presupuestoHoras?: number;
+  propuestaId?: string;
+  link?: string;
+  chat?: string;
+}
+
+/** Un objetivo nuevo con un solo dato: qué querés lograr. Sin pasos ni horas inventadas. */
+export function crearObjetivo(titulo: string, weekStart: string, extras: ExtrasObjetivo = {}, orden = 0): WeeklyMission {
+  const t = titulo.trim();
+  return {
+    id: `mision-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    title: t,
+    weekStart,
+    completed: false,
+    createdAt: new Date().toISOString(),
+    resultadoEsperado: t,
+    frente: extras.frente || 'Otros',
+    tipo: 'mision',
+    presupuestoHoras: extras.presupuestoHoras && extras.presupuestoHoras > 0 ? extras.presupuestoHoras : 0,
+    pasos: [],
+    diasPlanificados: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'],
+    estado: 'activa',
+    orden,
+    ...(extras.projectId ? { projectId: extras.projectId } : {}),
+    ...(extras.propuestaId ? { propuestaId: extras.propuestaId } : {}),
+    ...(extras.link ? { link: extras.link } : {}),
+    ...(extras.chat ? { chat: extras.chat } : {}),
+  };
+}
+
+const normalizar = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Las propuestas del viernes que todavía no son objetivo (ni por id ni por el mismo texto) */
+export function propuestasSinSumar<P extends { id: string; texto: string }>(propuestas: P[], objetivos: WeeklyMission[]): P[] {
+  const ids = new Set(objetivos.map(o => o.propuestaId).filter(Boolean));
+  const titulos = new Set(objetivos.map(o => normalizar(o.title || '')));
+  return (propuestas || []).filter(p => p.texto?.trim() && !ids.has(p.id) && !titulos.has(normalizar(p.texto)));
+}
+
+export interface CobroSemana {
+  id: string;
+  mission: WeeklyMission;
+  cliente: string;
+  projectId?: string;
+  detalle: string;
+  monto?: number;
+  moneda: 'ARS' | 'USD';
+  vence?: string;
+  cobrado: boolean;
+}
+
+/** "Cobros de la semana": los cobros como recordatorio simple, con su estado real en Finanzas */
+export function cobrosDeLaSemana(missions: WeeklyMission[], weekStart: string, projects: Project[]): CobroSemana[] {
+  return (missions || [])
+    .filter(m => m.weekStart === weekStart && esCobro(m) && m.estado !== 'descartada' && m.estado !== 'arrastrada')
+    .map((m): CobroSemana => {
+      const proj = projects.find(p => p.id === m.projectId);
+      let vence: string | undefined;
+      let cobrado = objetivoHecho(m);
+      const inst = proj?.billingAgreement?.installments?.find(i => i.id === m.cobroInstallmentId);
+      if (inst) {
+        vence = inst.dueDate;
+        const esperado = Number(inst.expectedAmount || 0);
+        cobrado = cobrado || inst.status === 'pagado_a_tiempo' || inst.status === 'pagado_tarde'
+          || (esperado > 0 && Number(inst.actualPaidAmount || 0) >= esperado);
+      } else if (proj?.paymentCommitments && m.cobroInstallmentId) {
+        const comm = getReconciledCommitments(proj).find(c => c.id === m.cobroInstallmentId);
+        if (comm) {
+          vence = comm.dueDate;
+          cobrado = cobrado || !!comm.paid || comm.status === 'cobrado';
+        }
+      }
+      if (!vence && m.diasPlanificados?.[0]) vence = getDateForDiaSemana(weekStart, m.diasPlanificados[0]);
+      const paren = m.title.match(/\(([^)]+)\)\s*$/);
+      const cliente = proj?.clientName || m.title.replace(/^Cobro:\s*/i, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || 'Cobro';
+      return {
+        id: m.id,
+        mission: m,
+        cliente,
+        projectId: m.projectId,
+        detalle: paren ? paren[1] : '',
+        monto: m.cobroAmount,
+        moneda: m.cobroCurrency || 'ARS',
+        vence,
+        cobrado,
+      };
+    })
+    .sort((a, b) => (a.vence || '9999').localeCompare(b.vence || '9999'));
+}
+
+/** Las reuniones de Google sin título (llegan como "Reunión") son personales */
+export function esReunionPersonal(m: Pick<AgendaMeeting, 'id' | 'title' | 'projectId'>): boolean {
+  if (m.projectId) return false;
+  const t = (m.title || '').trim();
+  return m.id.startsWith('gcal_') && (!t || /^reuni[oó]n$/i.test(t));
+}
+
+/**
+ * Las propuestas del doc del Escritorio que valen para esta semana: las escritas esta semana
+ * o la anterior (la revisión del viernes las fecha con el lunes de su propia semana).
+ */
+export function propuestasVigentes<P extends { id: string; texto: string }>(doc: { semana?: P[]; semanaDel?: string } | null | undefined, weekStart: string): P[] {
+  if (!doc?.semana?.length) return [];
+  if (doc.semanaDel && (doc.semanaDel > weekStart || doc.semanaDel < addDays(weekStart, -7))) return [];
+  return doc.semana;
 }

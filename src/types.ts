@@ -621,6 +621,11 @@ export interface WeeklyMission extends WeeklyGoal {
   cobroInstallmentId?: string;
   cobroAmount?: number;
   cobroCurrency?: 'ARS' | 'USD';
+
+  // Objetivo que vino de una propuesta de la revisión del viernes (Escritorio)
+  propuestaId?: string;
+  link?: string;
+  chat?: string;
 }
 
 export interface WeeklyReviewHistoryItem {
