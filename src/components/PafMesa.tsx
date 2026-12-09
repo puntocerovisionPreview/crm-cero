@@ -127,7 +127,7 @@ export const PafMesa: React.FC<{
             {modo === 'entregar' && (
               <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <input type="checkbox" checked={aprobar} onChange={(e) => setAprobar(e.target.checked)} className="h-4 w-4 accent-emerald-500" />
-                Que me conteste hasta el
+                {aprobar ? "Que me conteste hasta el" : "Pedirle que me conteste"}
               </label>
             )}
             {(modo === 'pedir' || (modo === 'entregar' && aprobar)) && (
