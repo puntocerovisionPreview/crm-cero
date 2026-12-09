@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarMesa, whatsappMesa } from '../src/portal/mesa';
+import { adivinarModo, aplicarMesa, whatsappMesa } from '../src/portal/mesa';
 import { loQueSigue } from '../src/portal/sigue';
-import { esClientePaf, esClienteWeb } from '../src/types';
+import { enPausa, esClientePaf, esClienteWeb } from '../src/types';
 import { rondasWeb } from '../src/portal/webRondas';
 
 const hoy = '2026-12-09'; // miércoles
@@ -77,5 +77,36 @@ describe('lo que sigue: una sola cosa', () => {
 describe('web: rondas de cambios', () => {
   it('cuenta las veces que pidió ajustes', () => {
     expect(rondasWeb({ pafHistorial: [{ texto: 'Entrega con ajustes: Diseño v1' }, { texto: 'Entrega publicada: x' }, { texto: 'Entrega con ajustes: Diseño v2' }] })).toBe(2);
+  });
+});
+
+describe('adivinarModo (la mesa se da cuenta sola)', () => {
+  it('un pedido va a Pedirle', () => {
+    expect(adivinarModo('Necesito 3 fotos de la obra', 'entregar')).toBe('pedir');
+    expect(adivinarModo('Pasame el acceso a Instagram', 'contar')).toBe('pedir');
+  });
+  it('un link va a Entregarle', () => {
+    expect(adivinarModo('Kit de cliente ideal https://drive.google.com/x', 'contar')).toBe('entregar');
+  });
+  it('sin pista, queda donde está', () => {
+    expect(adivinarModo('Esta semana miramos a tus competidores', 'contar')).toBe('contar');
+    expect(adivinarModo('Kit de cliente ideal', 'entregar')).toBe('entregar');
+    expect(adivinarModo('   ', 'pedir')).toBe('pedir');
+  });
+});
+
+describe('enPausa: una sola regla', () => {
+  it('estado Pausado o pausa del portal vigente', () => {
+    expect(enPausa({ status: 'Pausado' }, hoy)).toBe(true);
+    expect(enPausa({ pafPortal: { pausa: { desde: '2026-12-01' } } }, hoy)).toBe(true);
+    expect(enPausa({ pafPortal: { pausa: { desde: '2026-12-01', hasta: '2026-12-20' } } }, hoy)).toBe(true);
+    expect(enPausa({ pafPortal: { pausa: { desde: '2026-11-01', hasta: '2026-12-01' } } }, hoy)).toBe(false);
+    expect(enPausa({ status: 'Activo' }, hoy)).toBe(false);
+  });
+  it('"Lo que sigue" no reclama nada a un cliente en pausa', () => {
+    const p: any = { id: 'p', serviceType: 'paf', pafPortal: { pausa: { desde: '2026-12-01', hasta: '2027-01-10' } }, pafTareas: [{ id: 't', titulo: 'x', estado: 'habilitada', fecha: '2026-12-01' }] };
+    const s = loQueSigue(p, [], hoy);
+    expect(s.texto).toBe('En pausa');
+    expect(s.accion).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
  * el tablero, la ficha, el Inicio y los avisos. Funciones puras.
  */
 import type { AgendaMeeting, Project } from '../types';
-import { esClientePaf, esClienteWeb } from '../types';
+import { enPausa, esClientePaf, esClienteWeb } from '../types';
 /** PAF y web se manejan con "Lo que sigue" (no con una próxima acción escrita a mano) */
 const conSigue = (p: Project) => esClientePaf(p) || esClienteWeb(p);
 import { loQueSigue } from './sigue';
@@ -57,14 +57,15 @@ export function saludCliente(p: Project, ctx: { meetings: AgendaMeeting[]; visit
   const atrasadas = (p.installments || []).filter((c) => !c.paid && c.status !== 'cobrado' && c.dueDate && c.dueDate < today);
   if (atrasadas.length) add('riesgo', `${atrasadas.length === 1 ? 'Cuota atrasada' : `${atrasadas.length} cuotas atrasadas`} desde el ${ddmm(atrasadas.map((c) => c.dueDate).sort()[0])}`);
 
-  const vencidas = (p.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && t.fecha && t.fecha < today);
+  const pausado = enPausa(p, today);
+  const vencidas = pausado ? [] : (p.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && t.fecha && t.fecha < today);
   if (vencidas.length) {
     const peor = Math.max(...vencidas.map((t) => diasEntre(t.fecha!, today)));
     add(peor > 7 ? 'riesgo' : 'atencion', `${vencidas.length === 1 ? `Tarea vencida: «${vencidas[0].titulo}»` : `${vencidas.length} tareas vencidas`} (${peor === 1 ? 'desde ayer' : `hace ${peor} días`})`);
   }
 
   const decisiones = (p.pafEntregas || []).filter((e) => e.publicada && (e.estado || 'en_revision') === 'en_revision' && e.hasta && e.hasta < today);
-  if (decisiones.length) add('atencion', `Tiene que decidir «${decisiones[0].titulo}» (venció el ${ddmm(decisiones[0].hasta!)})`);
+  if (decisiones.length && !pausado) add('atencion', `Tiene que decidir «${decisiones[0].titulo}» (venció el ${ddmm(decisiones[0].hasta!)})`);
 
   const publicado = p.pafPortal?.publishedAt;
   if (publicado) {

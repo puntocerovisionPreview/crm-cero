@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, Loader2, MessageCircle, Package, Pin, Send, ListChecks, Megaphone } from 'lucide-react';
+import { Check, ChevronDown, Copy, Loader2, MessageCircle, Package, Pin, Send, ListChecks, Megaphone, SlidersHorizontal } from 'lucide-react';
 import type { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
 import { republishIfPublished } from '../portal/store';
-import { aplicarMesa, nombreContacto, whatsappMesa, type ModoMesa } from '../portal/mesa';
+import { adivinarModo, aplicarMesa, nombreContacto, whatsappMesa, type ModoMesa } from '../portal/mesa';
 import { sumarDias, PLAZO_TAREA } from '../portal/fechas';
 import { leerNovedad } from '../portal/novedad';
 import { formatWhatsAppUrl } from '../utils/contact';
@@ -12,6 +12,8 @@ import { hapticFeedback } from '../utils/haptics';
 export type MasAccion = { id: string; label: string; icon: React.ElementType; onClick: () => void; on?: boolean };
 /** Lo que llega desde el tablero: "Entregar" una tarjeta de "Nos toca" */
 export type PresetMesa = { modo: ModoMesa; titulo?: string; entregaId?: string; n: number };
+/** Un mensaje de WhatsApp ya armado (recordarle, bienvenida, pedir material…) */
+export type MensajeListo = { id: string; label: string; texto: string };
 
 const MODOS: { id: ModoMesa; label: string; icon: React.ElementType; color: string; boton: string; placeholder: string }[] = [
   { id: 'entregar', label: 'Entregarle', icon: Package, color: '#3DD68C', boton: 'Entregar', placeholder: 'Qué le entregás y el link. Ej: Kit de cliente ideal https://drive.google.com/…' },
@@ -21,34 +23,42 @@ const MODOS: { id: ModoMesa; label: string; icon: React.ElementType; color: stri
 
 /**
  * La mesa de trabajo (dic 2026): entregarle, pedirle o contarle algo en un gesto,
- * con el WhatsApp listo al lado. Lo demás (reunión, Biblioteca, avisos…) queda en "Más".
+ * con el WhatsApp listo al lado. Debajo, a la vista, todos los atajos (reunión, Biblioteca, avisos…).
  */
 export const PafMesa: React.FC<{
   project: Project;
   meetings: AgendaMeeting[];
   onUpdateProject: (id: string, updates: Partial<Project>) => void;
+  /** Todos los atajos, a la vista debajo de la mesa */
   mas: MasAccion[];
-  /** Atajos que van primero, al lado de los tres modos (ej. "Pegar charla") */
+  /** Atajos que van primero en la fila (ej. "Pegar charla") */
   extras?: MasAccion[];
   preset?: PresetMesa | null;
-}> = ({ project, meetings, onUpdateProject, mas, extras = [], preset }) => {
+  /** Abre el formulario completo (versión, qué decidir, canal…) del modo elegido */
+  onCompleto?: (modo: ModoMesa) => void;
+  /** Los mensajes de WhatsApp de siempre */
+  mensajes?: MensajeListo[];
+}> = ({ project, meetings, onUpdateProject, mas, extras = [], preset, onCompleto, mensajes = [] }) => {
   const hoy = new Date().toLocaleDateString('en-CA');
   const [modo, setModo] = useState<ModoMesa>('entregar');
   const [raw, setRaw] = useState('');
-  const [aprobar, setAprobar] = useState(true);
+  // Método (17/11): la entrega queda "Entregado"; si quiere cambios, lo dice. Pedir que la apruebe es opcional
+  const [aprobar, setAprobar] = useState(false);
   const [fecha, setFecha] = useState(sumarDias(hoy, PLAZO_TAREA));
   const [fijar, setFijar] = useState(false);
   const [entregaId, setEntregaId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [enviado, setEnviado] = useState<string>('');
-  const [verMas, setVerMas] = useState(false);
+  const [verMensajes, setVerMensajes] = useState(false);
+  // Si eligió la pestaña a mano (o vino del tablero), no la cambiamos al escribir
+  const [aMano, setAMano] = useState(false);
   const caja = useRef<HTMLTextAreaElement>(null);
 
   // Desde el tablero: "Entregar" una tarjeta de "Nos toca"
   useEffect(() => {
     if (!preset) return;
-    setModo(preset.modo); setEntregaId(preset.entregaId); setRaw(preset.titulo ? `${preset.titulo} ` : ''); setMsg(null); setEnviado('');
+    setModo(preset.modo); setAMano(true); setEntregaId(preset.entregaId); setRaw(preset.titulo ? `${preset.titulo} ` : ''); setMsg(null); setEnviado('');
     setTimeout(() => { caja.current?.focus(); caja.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 40);
   }, [preset]);
 
@@ -64,7 +74,7 @@ export const PafMesa: React.FC<{
   const whatsapp = enviado || borrador;
   const waUrl = project.clientPhone && whatsapp ? formatWhatsAppUrl(project.clientPhone, whatsapp) : '';
 
-  const elegir = (m: ModoMesa) => { hapticFeedback.light(); setModo(m); setMsg(null); setEnviado(''); if (m !== 'entregar') setEntregaId(undefined); };
+  const elegir = (m: ModoMesa) => { hapticFeedback.light(); setModo(m); setAMano(true); setMsg(null); setEnviado(''); if (m !== 'entregar') setEntregaId(undefined); };
 
   const hacer = async () => {
     if (busy) return;
@@ -79,7 +89,7 @@ export const PafMesa: React.FC<{
     } catch (e) {
       setMsg({ ok: false, texto: (e as Error).message });
     } finally {
-      setEnviado(r.whatsapp); setRaw(''); setEntregaId(undefined); setFijar(false); setBusy(false);
+      setEnviado(r.whatsapp); setRaw(''); setEntregaId(undefined); setFijar(false); setAMano(false); setBusy(false);
     }
   };
 
@@ -102,42 +112,14 @@ export const PafMesa: React.FC<{
             );
           })}
         </div>
-        {extras.map((x) => {
-          const I = x.icon;
-          return (
-            <button key={x.id} type="button" onClick={x.onClick} aria-pressed={!!x.on}
-              className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-semibold transition ${x.on ? 'border-transparent bg-[var(--text-primary)] text-[var(--bg-app)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
-              <I className="h-4 w-4" aria-hidden />{x.label}
-            </button>
-          );
-        })}
-        <div className="relative">
-          <button type="button" onClick={() => setVerMas((v) => !v)} aria-expanded={verMas} className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">
-            Más<ChevronDown className={`h-4 w-4 transition-transform ${verMas ? 'rotate-180' : ''}`} />
-          </button>
-          {verMas && (
-            <>
-              <span className="fixed inset-0 z-30" onClick={() => setVerMas(false)} aria-hidden />
-              <div className="absolute left-0 top-full z-40 mt-1 w-56 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xl">
-                {mas.map((x) => {
-                  const I = x.icon;
-                  return (
-                    <button key={x.id} type="button" onClick={() => { setVerMas(false); x.onClick(); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">
-                      <I className="h-4 w-4 text-[var(--text-tertiary)]" />{x.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
+        {!aMano && raw.trim() && <span className="text-[11px] text-[var(--text-tertiary)]">Se da cuenta sola: {actual.label.toLowerCase()}</span>}
       </div>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-2.5">
           {entregaPreparada && <p className="text-xs text-[var(--text-secondary)]">Entregás <span className="font-semibold text-[var(--text-primary)]">{entregaPreparada.titulo}</span>: pegá el link y queda en su portal.</p>}
           <textarea ref={caja} value={raw} rows={3} maxLength={1200}
-            onChange={(e) => { setRaw(e.target.value); setMsg(null); setEnviado(''); }}
+            onChange={(e) => { const v = e.target.value; setRaw(v); setMsg(null); setEnviado(''); if (!aMano) setModo((m) => adivinarModo(v, m)); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); hacer(); } }}
             placeholder={actual.placeholder} aria-label={actual.label}
             className={`w-full resize-y rounded-xl border bg-[var(--bg-surface-muted)] px-3 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none ${modo === 'entregar' ? 'border-dashed border-emerald-500/50 focus:border-emerald-400' : 'border-[var(--border-subtle)] focus:border-[var(--border-strong)]'}`} />
@@ -145,7 +127,7 @@ export const PafMesa: React.FC<{
             {modo === 'entregar' && (
               <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <input type="checkbox" checked={aprobar} onChange={(e) => setAprobar(e.target.checked)} className="h-4 w-4 accent-emerald-500" />
-                Que lo apruebe hasta el
+                Que me conteste hasta el
               </label>
             )}
             {(modo === 'pedir' || (modo === 'entregar' && aprobar)) && (
@@ -159,6 +141,11 @@ export const PafMesa: React.FC<{
               </button>
             )}
             <span className="flex-1" />
+            {onCompleto && (
+              <button type="button" onClick={() => onCompleto(modo)} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                <SlidersHorizontal className="h-3.5 w-3.5" />Con todos los campos
+              </button>
+            )}
             <button type="button" onClick={hacer} disabled={busy || (!raw.trim() && !entregaPreparada)}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--text-primary)] px-4 text-sm font-bold text-[var(--bg-surface)] disabled:opacity-40">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{actual.boton}
@@ -168,7 +155,28 @@ export const PafMesa: React.FC<{
         </div>
 
         <aside aria-label="WhatsApp listo para mandar" className="flex flex-col gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-3">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-500"><MessageCircle className="h-3.5 w-3.5" />WhatsApp listo para mandar</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-500"><MessageCircle className="h-3.5 w-3.5" />WhatsApp listo</p>
+            {mensajes.length > 0 && (
+              <div className="relative">
+                <button type="button" onClick={() => setVerMensajes((v) => !v)} aria-expanded={verMensajes} className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/30 px-2 text-[11px] font-semibold text-emerald-500">
+                  Otro mensaje<ChevronDown className={`h-3.5 w-3.5 transition-transform ${verMensajes ? 'rotate-180' : ''}`} />
+                </button>
+                {verMensajes && (
+                  <>
+                    <span className="fixed inset-0 z-30" onClick={() => setVerMensajes(false)} aria-hidden />
+                    <div className="absolute right-0 top-full z-40 mt-1 w-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xl">
+                      {mensajes.map((m) => (
+                        <button key={m.id} type="button" onClick={() => { setVerMensajes(false); setEnviado(m.texto); setMsg(null); hapticFeedback.light(); }}
+                          className="block w-full rounded-lg px-2.5 py-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">{m.label}</button>
+                      ))}
+                      <span className="block px-2.5 py-1.5 text-[10px] text-[var(--text-tertiary)]">Completá lo que esté entre [corchetes] antes de mandarlo.</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           {whatsapp
             ? <p className="whitespace-pre-line text-[13px] leading-relaxed text-[var(--text-primary)]">{whatsapp}</p>
             : <p className="text-xs text-[var(--text-tertiary)]">Escribí a la izquierda y acá aparece el mensaje para {nombre || 'el estudio'}.</p>}
@@ -182,6 +190,21 @@ export const PafMesa: React.FC<{
           )}
         </aside>
       </div>
+
+      {/* Todos los atajos, a la vista (antes estaban arriba como botones; ninguno se esconde) */}
+      {(extras.length > 0 || mas.length > 0) && (
+        <nav aria-label="Atajos" className="flex flex-wrap gap-1.5 border-t border-[var(--border-subtle)] pt-3">
+          {[...extras, ...mas].map((x) => {
+            const I = x.icon;
+            return (
+              <button key={x.id} type="button" onClick={x.onClick} aria-pressed={!!x.on}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${x.on ? 'border-transparent bg-[var(--text-primary)] text-[var(--bg-app)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'}`}>
+                <I className="h-3.5 w-3.5" aria-hidden />{x.label}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </section>
   );
 };

@@ -42,7 +42,8 @@ export function whatsappMesa(modo: ModoMesa, raw: string, d: { nombre: string; p
     return [
       `¡Hola ${d.nombre}! Te dejé en tu portal: ${titulo}.`,
       link ? `También lo abrís directo acá: ${link}` : '',
-      d.aprobar ? `Miralo con calma y aprobalo ahí mismo o decime qué cambiarías, hasta el ${ddmm(hasta)}.` : 'Cualquier cosa que quieras cambiar, decime por acá.',
+      // El portal no tiene botón de aprobar: la respuesta vuelve por WhatsApp
+      d.aprobar ? `Miralo con calma y contestame por acá si va así o qué cambiarías, hasta el ${ddmm(hasta)}.` : 'Cualquier cosa que quieras cambiar, decime por acá.',
       `Tu portal: ${d.portal}`,
     ].filter(Boolean).join('\n');
   }
@@ -88,4 +89,16 @@ export function aplicarMesa<P extends ProyectoNovedad & { ownerName?: string; cl
     updates.pafTareas = [...updates.pafTareas.slice(0, -1), { ...ultima, fecha: hasta }];
   }
   return { updates, whatsapp };
+}
+
+/**
+ * Si Juan escribe sin elegir pestaña, la mesa se da cuenta sola (como la caja "Contale algo" de antes):
+ * un pedido ("necesito…", "pasame…") va a Pedirle; un link, a Entregarle; si no hay pista, queda donde está.
+ */
+export function adivinarModo(raw: string, actual: ModoMesa): ModoMesa {
+  if (!raw.trim()) return actual;
+  const { link, tipo } = leerNovedad(raw);
+  if (tipo === 'pedido') return 'pedir';
+  if (link) return 'entregar';
+  return actual;
 }

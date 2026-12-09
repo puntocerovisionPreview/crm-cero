@@ -15,11 +15,14 @@ export function carrilesDe(project: Project, today: string): { estudio: Item[]; 
   const estudio: Item[] = tareas
     .filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio')
     .sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999'))
-    .map((t) => ({ id: t.id, titulo: t.titulo, meta: t.fecha ? `${t.fecha < today ? 'venció' : 'vence'} ${ddmm(t.fecha)}` : 'sin fecha', tono: t.fecha && t.fecha < today ? 'vencido' : 'estudio', visto: 'lo ve', ir: 'tareas', fecha: t.fecha }));
+    .map((t): Item => ({ id: t.id, titulo: t.titulo, meta: t.fecha ? `${t.fecha < today ? 'venció' : 'vence'} ${ddmm(t.fecha)}` : 'sin fecha', tono: t.fecha && t.fecha < today ? 'vencido' : 'estudio', visto: 'lo ve', ir: 'tareas', fecha: t.fecha }))
+    // Una entrega que le pediste que mire también es de su lado (así coincide con lo que ve en su portal)
+    .concat(entregas.filter((d) => d.publicada && d.estado === 'en_revision').map((d): Item => ({ id: d.id, titulo: d.titulo, meta: d.hasta ? `que la mire · ${ddmm(d.hasta)}` : 'que la mire', tono: d.hasta && d.hasta < today ? 'vencido' : 'estudio', visto: 'lo ve', ir: 'entregas', fecha: d.hasta })));
   const nos: Item[] = [
     ...tareas.filter((t) => t.estado === 'enviada').map((t): Item => ({ id: t.id, titulo: t.titulo, meta: 'para revisar', tono: 'espera', ir: 'inicio' })),
     ...tareas.filter((t) => t.estado === 'habilitada' && t.responsable && t.responsable !== 'estudio')
       .map((t): Item => ({ id: t.id, titulo: t.titulo, meta: `${t.responsable === 'cm' ? 'CM' : 'Juan'}${t.fecha ? ` · ${ddmm(t.fecha)}` : ''}`, tono: 'neutro', visto: 'lo ve', ir: 'tareas' })),
+    ...entregas.filter((d) => d.estado === 'ajustes').map((d): Item => ({ id: d.id, titulo: d.titulo, meta: 'pidió ajustes', tono: 'espera', visto: d.publicada ? 'lo ve' : 'oculto', ir: 'entregas', entrega: true })),
     ...entregas.filter((d) => !d.estado).map((d): Item => ({ id: d.id, titulo: d.titulo, meta: 'entrega por preparar', tono: 'neutro', visto: d.publicada ? 'lo ve' : 'oculto', ir: 'entregas', entrega: true })),
   ];
   const paso = pasoAhora(project);

@@ -26,7 +26,7 @@ import { PafWeekGoals } from './PafWeekGoals';
 import { PafAnnouncements } from './PafAnnouncements';
 import { PafBloques } from './PafBloques';
 import { PafCamino } from './PafCamino';
-import { PafMesa, type PresetMesa } from './PafMesa';
+import { PafMesa, type MensajeListo, type PresetMesa } from './PafMesa';
 import { PafSigue, WebEtapas } from './PafSigue';
 import { loQueSigue } from '../portal/sigue';
 import { nombreContacto } from '../portal/mesa';
@@ -225,6 +225,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       {/* La mesa: entregarle, pedirle o contarle algo, con el WhatsApp listo */}
       <div className="space-y-2.5">
         <PafMesa project={project} meetings={meetings} onUpdateProject={onUpdateProject} preset={preset}
+          mensajes={armarMensajes(project, portal.published)}
+          onCompleto={(m) => quick(m === 'entregar' ? { id: 'entrega', section: 'entregas' } : m === 'pedir' ? { id: 'tarea', section: 'ahora' } : { id: 'anuncio', section: 'portal' })}
           extras={[
             { id: 'acuerdo', label: 'Pegar charla', icon: MessageCircle, on: adding === 'acuerdo', onClick: () => quick({ id: 'acuerdo', section: 'reuniones' }) },
             { id: 'reunion', label: 'Reunión', icon: CalendarPlus, on: adding === 'reunion', onClick: () => quick({ id: 'reunion', section: 'reuniones' }) },
@@ -1378,9 +1380,8 @@ function novedades(p: PafPortalDoc, studio: string, origin: string): string {
   return [`¡Hola ${studio}! Te dejé novedades en tu portal:`, ...lines, '', `Entrás acá con tu cuenta de Google: ${origin}/portal`].join('\n');
 }
 
-/** Avisarle: elegís el mensaje (con tus plantillas), se abre WhatsApp armado y lo mandás vos */
-function AvisarleMenu({ project, published, phone }: { project: Project; published: PafPortalDoc; phone: string }) {
-  const [open, setOpen] = useState(false);
+/** Los 7 mensajes de WhatsApp de siempre, ya armados (los usan "Avisarle" y la mesa) */
+function armarMensajes(project: Project, published: PafPortalDoc | null | undefined): MensajeListo[] {
   const nombre = project.ownerName || project.clientName;
   const portalUrl = `${window.location.origin}/portal`;
   const ultimo = [...(project.pafResumenes || [])].sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
@@ -1389,13 +1390,21 @@ function AvisarleMenu({ project, published, phone }: { project: Project; publish
   const pendientes = (project.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio');
   const texto = (id: MensajeId): string => {
     if (id === 'recordatorio') return recordatorioPendientes(nombre, pendientes, portalUrl, today);
-    if (id === 'novedades') return novedades(published, project.clientName, window.location.origin);
+    if (id === 'novedades') return published ? novedades(published, project.clientName, window.location.origin) : '';
     if (id === 'hoyAcordamos') {
       const parte = (titulo: string) => (ultimo?.proximosPasos.split(/\n(?=De )/).find((x) => x.startsWith(titulo)) || '').replace(`${titulo}:`, '').trim();
-      return hoyAcordamos({ nombre, decisiones: ultimo?.acuerdos || '', deTuLado: parte('De tu lado'), deNuestroLado: parte('De nuestro lado'), proxima: published.proximaReunion });
+      return hoyAcordamos({ nombre, decisiones: ultimo?.acuerdos || '', deTuLado: parte('De tu lado'), deNuestroLado: parte('De nuestro lado'), proxima: published?.proximaReunion });
     }
-    return mensaje(id, { nombre, portal: portalUrl, materiales: published.materiales?.proyectos || project.pafDrive?.carpetaCompartida, proxima: published.proximaReunion, entrega });
+    return mensaje(id, { nombre, portal: portalUrl, materiales: published?.materiales?.proyectos || project.pafDrive?.carpetaCompartida, proxima: published?.proximaReunion, entrega });
   };
+  return MENSAJES.filter((m) => (m.id !== 'hoyAcordamos' || ultimo) && (m.id !== 'recordatorio' || pendientes.length) && (m.id !== 'novedades' || published))
+    .map((m) => ({ id: m.id, label: m.label, texto: texto(m.id) }));
+}
+
+/** Avisarle: elegís el mensaje (con tus plantillas), se abre WhatsApp armado y lo mandás vos */
+function AvisarleMenu({ project, published, phone }: { project: Project; published: PafPortalDoc; phone: string }) {
+  const [open, setOpen] = useState(false);
+  const lista = armarMensajes(project, published);
   return (
     <span className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-surface-muted)] hover:bg-[var(--bg-surface-elevated)] text-[var(--text-primary)] px-3 py-1.5 text-xs font-bold">
@@ -1405,8 +1414,8 @@ function AvisarleMenu({ project, published, phone }: { project: Project; publish
         <>
           <span className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden />
           <span className="absolute left-0 top-full z-40 mt-1 w-64 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-2xl">
-            {MENSAJES.filter((m) => (m.id !== 'hoyAcordamos' || ultimo) && (m.id !== 'recordatorio' || pendientes.length)).map((m) => (
-              <a key={m.id} href={`https://wa.me/${phone}?text=${encodeURIComponent(texto(m.id))}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
+            {lista.map((m) => (
+              <a key={m.id} href={`https://wa.me/${phone}?text=${encodeURIComponent(m.texto)}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
                 className="block rounded-lg px-2.5 py-2 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">{m.label}</a>
             ))}
             <span className="block px-2.5 py-1.5 text-[10px] text-[var(--text-tertiary)]">Se abre WhatsApp con el texto: completá lo que está entre [corchetes] y mandalo vos.</span>

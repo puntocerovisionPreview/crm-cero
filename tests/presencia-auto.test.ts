@@ -39,8 +39,8 @@ describe('Presencia casi automática', () => {
   it('accesos según lo contratado, el pedido por WhatsApp y los que no llegan', () => {
     expect(accesosDelAlcance(['google']).map((a) => a.id)).toEqual(['google_business']);
     const txt = mensajeAccesos('Laura', accesosDelAlcance(['contenido']), 'equipo@cero.test');
-    expect(txt).toContain('• Instagram: como socio');
-    expect(txt).toContain('Nunca nos pases contraseñas');
+    expect(txt).toContain('• Instagram: pasame usuario y contraseña por privado');
+    expect(txt).toContain('Salvo lo de Instagram, para nada más necesitamos tu contraseña');
     expect(mensajeAccesos('Laura', [], 'x')).toBe('');
     const p = { ...base, pafAccesos: { instagram: { estado: 'pedido', fecha: '2026-10-30' }, web: { estado: 'pedido', fecha: '2026-11-05' }, google_business: { estado: 'concedido' } } };
     expect(accesosDemorados(p, today).map((a) => a.id)).toEqual(['instagram']);

@@ -7,6 +7,7 @@
  * Funciones puras: no mandan nada ni agendan reuniones.
  */
 import type { AgendaTask, Project } from '../types';
+import { enPausa } from '../types';
 import { temasDelAlcance, type Servicio, type TemaId, type TemaPlantilla } from './presencia';
 
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
@@ -75,9 +76,9 @@ export type AccesoEstadoId = 'falta' | 'pedido' | 'concedido' | 'no_aplica';
 export interface AccesoEstado { estado: AccesoEstadoId; fecha?: string }
 export interface AccesoPlantilla { id: AccesoId; label: string; como: string; servicio: Servicio }
 
-/** Lo que hace falta pedir, según lo contratado. Siempre con invitación: nunca contraseñas. */
+/** Lo que hace falta pedir, según lo contratado. Con invitación, salvo Instagram: usuario y contraseña por privado (método, 04/12/2026). */
 export const ACCESOS: AccesoPlantilla[] = [
-  { id: 'instagram', label: 'Instagram', como: 'como socio desde Meta Business Suite (Configuración → Personas)', servicio: 'contenido' },
+  { id: 'instagram', label: 'Instagram', como: 'pasame usuario y contraseña por privado a mí (no por el grupo), con la verificación en dos pasos activa; al terminar la cambiás', servicio: 'contenido' },
   { id: 'facebook', label: 'Página de Facebook', como: 'con acceso a la página en Meta Business Suite', servicio: 'contenido' },
   { id: 'google_business', label: 'Perfil de Google Business', como: 'como administrador (no propietario) desde el perfil → Personas y acceso', servicio: 'google' },
   { id: 'web', label: 'Panel de la web o del hosting', como: 'con un usuario administrador para nosotros', servicio: 'web' },
@@ -97,7 +98,7 @@ export function mensajeAccesos(nombre: string, faltan: AccesoPlantilla[], correo
     `Hola ${nombre}, para avanzar con tus canales necesitamos que nos des acceso a:`,
     ...faltan.map((a) => `• ${a.label}: ${a.como}.`),
     '',
-    `La invitación va a ${correo}. Las cuentas siguen a tu nombre y podés sacarnos el acceso cuando quieras. Nunca nos pases contraseñas ni códigos por acá.`,
+    `Las invitaciones van a ${correo}. Las cuentas siguen a tu nombre y podés sacarnos el acceso cuando quieras. Salvo lo de Instagram, para nada más necesitamos tu contraseña.`,
     'Si alguno no sabés cómo hacerlo, lo vemos juntos en la próxima reunión.',
   ].join('\n');
 }
@@ -112,7 +113,7 @@ export const semanaDelPrograma = (inicio: string, today: string) => Math.max(1, 
 export function temasParaEmpezar(p: Project, today: string): TemaPlantilla[] {
   const inicio = inicioPrograma(p);
   // Plan libre: las semanas son solo una referencia, nadie avisa que "ya toca"
-  if (!inicio || p.pafPlanLibre || (p.pafEtapa && p.pafEtapa !== 'presencia')) return [];
+  if (!inicio || p.pafPlanLibre || enPausa(p, today) || (p.pafEtapa && p.pafEtapa !== 'presencia')) return [];
   const semana = semanaDelPrograma(inicio, today);
   return temasDelAlcance(p.pafAlcance || [], 'presencia')
     .filter((t) => !p.pafTemas?.[t.id]?.empezado && !p.pafTemas?.[t.id]?.omitido && (SEMANA_SUGERIDA[t.id] ?? 99) <= semana);

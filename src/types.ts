@@ -125,6 +125,17 @@ export function esClienteWeb(p: { serviceType?: string; projectType?: string }):
   return p.projectType === 'web';
 }
 
+/**
+ * Una sola regla de pausa (análisis 09/12): el estado "Pausado" o la pausa acordada en su portal
+ * (sin fecha de vuelta, o con la vuelta todavía por llegar). En pausa no se le reclama nada.
+ */
+export function enPausa(p: { status?: string; pafPortal?: { pausa?: { desde: string; hasta?: string } | null } }, hoy?: string): boolean {
+  if (p.status === 'Pausado') return true;
+  const pausa = p.pafPortal?.pausa;
+  if (!pausa) return false;
+  return !pausa.hasta || !hoy || pausa.hasta >= hoy;
+}
+
 export const PAF_STAGES = [
   'Kick-Off & Diagnóstico',
   'Mes 1: Infra & Web',

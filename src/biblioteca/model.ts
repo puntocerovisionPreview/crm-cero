@@ -60,7 +60,8 @@ export function filtrarRecursos(items: Recurso[], f: FiltroBiblioteca = {}): Rec
 
 /** Los que sirven para un cliente según su etapa de hoy: los de su hito de P y los de P sin hito */
 export function recursosParaHito(items: Recurso[], hito: number): Recurso[] {
-  return filtrarRecursos(items, { etapa: 'P' }).filter((r) => !r.hito || r.hito === hito);
+  // Lo interno de .CERO nunca se ofrece para el portal (antes, Anuncios lo mostraba igual)
+  return filtrarRecursos(items, { etapa: 'P' }).filter((r) => (!r.hito || r.hito === hito) && !esInterno(r));
 }
 
 /** Valida lo que se carga a mano. Devuelve el error o null */

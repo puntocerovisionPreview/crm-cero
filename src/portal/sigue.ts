@@ -1,5 +1,5 @@
 import type { AgendaMeeting, Project } from '../types';
-import { esClientePaf } from '../types';
+import { enPausa, esClientePaf } from '../types';
 
 /**
  * "Lo que sigue" con un cliente: UNA cosa, la más importante hoy, con el botón que la resuelve.
@@ -8,7 +8,7 @@ import { esClientePaf } from '../types';
 export type AccionSigue = 'revisar' | 'reporte' | 'recordar' | 'reunion' | 'entregar' | null;
 export type LoQueSigue = { texto: string; detalle?: string; accion: AccionSigue; boton?: string; id?: string };
 
-type ProyectoSigue = Pick<Project, 'id' | 'pafTareas' | 'pafEntregas' | 'pafReportes' | 'serviceType' | 'projectType' | 'pafStage' | 'pafMilestones' | 'status'>;
+type ProyectoSigue = Pick<Project, 'id' | 'pafTareas' | 'pafEntregas' | 'pafReportes' | 'serviceType' | 'projectType' | 'pafStage' | 'pafMilestones' | 'status' | 'pafPortal'>;
 
 const ddmm = (f: string) => f.slice(5, 10).split('-').reverse().join('/');
 
@@ -23,6 +23,10 @@ export function loQueSigue(p: ProyectoSigue, meetings: Pick<AgendaMeeting, 'proj
   const tareas = p.pafTareas || [];
   const entregas = p.pafEntregas || [];
   const paf = esClientePaf(p);
+  if (enPausa(p, hoy)) {
+    const hasta = p.pafPortal?.pausa?.hasta;
+    return { texto: 'En pausa', detalle: hasta ? `Como acordaron, vuelve el ${ddmm(hasta)}. No se le reclama nada.` : 'Como acordaron. No se le reclama nada hasta que vuelva.', accion: null };
+  }
 
   const terminadas = tareas.filter((t) => t.estado === 'enviada');
   if (terminadas.length) {
@@ -45,7 +49,7 @@ export function loQueSigue(p: ProyectoSigue, meetings: Pick<AgendaMeeting, 'proj
   // Una reunión propuesta (esperando que la confirme) también cuenta: no pide agendar otra
   const proxima = meetings.filter((m) => m.projectId === p.id && !m.completed && m.date >= hoy)
     .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
-  if (!proxima && p.status !== 'Pausado') {
+  if (!proxima) {
     return { texto: 'No hay reunión agendada', detalle: 'Dejá la próxima en agenda así nadie se cuelga.', accion: 'reunion', boton: 'Agendar la reunión' };
   }
 

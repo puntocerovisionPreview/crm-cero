@@ -141,7 +141,7 @@ export const PafPortalView: React.FC = () => {
   const [selected, setSelected] = useState(0);
 
   // Antes que el portal: así el nombre del estudio (que pone el portal) queda en la pestaña
-  useLayoutEffect(() => { document.title = 'Mi portal · Método PAF'; }, []);
+  useLayoutEffect(() => { document.title = 'Mi portal · .CERO'; }, []);
   useEffect(() => {
     if (demo) return;
     return onAuthStateChanged(auth, setUser);
@@ -190,7 +190,7 @@ export const PafPortalView: React.FC = () => {
     return (
       <Shell>
         <div className="mx-auto max-w-sm py-16 sm:py-24 text-center">
-          <Eyebrow>Método PAF</Eyebrow>
+          <Eyebrow>.CERO</Eyebrow>
           <h1 className="mt-4 text-4xl sm:text-5xl font-light tracking-tight text-[var(--text-primary)]">Tu portal</h1>
           <p className="mt-4 text-sm leading-relaxed text-[var(--text-secondary)]">Entrá con la cuenta de Google con la que compartimos tu carpeta de Drive.</p>
           <button type="button" onClick={login} className="btn-solid-primary mt-8 w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm">

@@ -4,7 +4,7 @@
  * los avisos antes y después de cada reunión y el recordatorio de reportes del viernes.
  */
 import type { AgendaMeeting, Project } from '../types';
-import { esClientePaf, esClienteWeb } from '../types';
+import { enPausa, esClientePaf, esClienteWeb } from '../types';
 import { escapeHtml } from './messages';
 import { accesosDemorados, temasParaEmpezar } from '../portal/presenciaAuto';
 
@@ -58,7 +58,7 @@ export function itemsClientesHoy(projects: Project[], meetings: AgendaMeeting[],
     const demorados = accesosDemorados(p, today);
     if (demorados.length) out.push({ projectId: p.id, tipo: 'accesos', texto: `${p.clientName} todavía no te dio acceso a ${demorados.map((a) => a.label).join(', ')}: recordáselo` });
   });
-  const vencidas = ps.flatMap((p) => (p.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && t.fecha && t.fecha < today).map(() => p));
+  const vencidas = ps.filter((p) => !enPausa(p, today)).flatMap((p) => (p.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && t.fecha && t.fecha < today).map(() => p));
   if (vencidas.length) {
     const quienes = [...new Map(vencidas.map((p) => [p.id, p])).values()];
     out.push({ ...(quienes.length === 1 ? { projectId: quienes[0].id } : {}), tipo: 'vencidas', texto: `${vencidas.length} ${vencidas.length === 1 ? 'tarea vencida' : 'tareas vencidas'} de clientes (${quienes.map((p) => p.clientName).join(', ')}): mandales un recordatorio` });
@@ -80,7 +80,7 @@ export function buildClientesHoy(projects: Project[], meetings: AgendaMeeting[],
 export function reportesQueFaltan(projects: Project[], today: string): Project[] {
   const d = new Date(`${today}T12:00:00`);
   const lunes = addDays(today, -((d.getDay() + 6) % 7));
-  return activos(projects).filter((p) => esPaf(p) && !(p.pafReportes || []).some((r) => r.hasta >= lunes));
+  return activos(projects).filter((p) => esPaf(p) && !enPausa(p, today) && !(p.pafReportes || []).some((r) => r.hasta >= lunes));
 }
 
 /** Para el plan del domingo: la semana que viene con tus clientes */
