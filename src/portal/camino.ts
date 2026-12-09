@@ -30,6 +30,8 @@ export interface PasoCamino {
   listo: string;
   /** Tema del plan de Presencia al que corresponde */
   tema?: TemaId;
+  /** Otros temas cuyos pedidos también van en este paso (ej. Contenido junto con Instagram) */
+  temasExtra?: TemaId[];
   /** Hito del portal que ve el estudio (1 a 5, solo en P) */
   hito?: number;
   /** Servicio que tiene que estar contratado (si no, no va) */
@@ -43,7 +45,7 @@ export const PASOS_CAMINO: PasoCamino[] = [
   { id: 'kit', n: 4, etapa: 'P', titulo: 'Kit y devolución', hito: 2, tema: 'cliente_ideal', vos: ['/paf-kit', 'Reunión de devolución', 'Kit v02 a Resultados'], ellos: ['Deciden nicho y oferta'], listo: 'Kit aprobado' },
   { id: 'diagnostico', n: 5, etapa: 'P', titulo: 'Diagnóstico', hito: 2, tema: 'diagnostico', vos: ['/paf-diagnostico', 'Informe con el "antes"'], ellos: ['Pasan sus números'], listo: 'Informe entregado' },
   { id: 'mensaje', n: 6, etapa: 'P', titulo: 'Mensaje', hito: 3, tema: 'mensaje', vos: ['Hoja de mensaje'], ellos: ['La validan'], listo: 'Mensaje aprobado' },
-  { id: 'instagram', n: 7, etapa: 'P', titulo: 'Contenido e Instagram', hito: 4, tema: 'instagram', vos: ['Brief para la CM y plan del mes', 'Perfil, bio y destacadas'], ellos: ['Aprueban', 'Pasan material'], listo: 'Perfil nuevo y plan del mes' },
+  { id: 'instagram', n: 7, etapa: 'P', titulo: 'Contenido e Instagram', hito: 4, tema: 'instagram', temasExtra: ['contenido'], vos: ['Brief para la CM y plan del mes', 'Perfil, bio y destacadas'], ellos: ['Aprueban', 'Pasan material'], listo: 'Perfil nuevo y plan del mes' },
   { id: 'google', n: 8, etapa: 'P', titulo: 'Google', hito: 4, tema: 'google', servicio: 'google', vos: ['Perfil de Google Business'], ellos: ['Datos, fotos y reseñas'], listo: 'Perfil trabajado' },
   { id: 'web', n: 9, etapa: 'P', titulo: 'Web', hito: 4, tema: 'web', servicio: 'web', vos: ['Textos, publicación y prueba de contacto'], ellos: ['Validan textos'], listo: 'Web publicada y probada' },
   { id: 'cierre', n: 10, etapa: 'P', titulo: 'Cierre de Presencia', hito: 5, tema: 'cierre', vos: ['Informe de cierre'], ellos: ['Deciden seguir, pausar o terminar'], listo: 'Decisión tomada' },

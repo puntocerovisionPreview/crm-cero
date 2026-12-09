@@ -3,7 +3,8 @@ import { Check, Link2, Loader2, Pin, Send } from 'lucide-react';
 import { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
 import { republishIfPublished } from '../portal/store';
-import { NOVEDAD_TIPO_HINT, NOVEDAD_TIPO_LABEL, aplicarNovedad, leerNovedad, type NovedadTipo } from '../portal/novedad';
+import { NOVEDAD_TIPO_HINT, NOVEDAD_TIPO_LABEL, leerNovedad, type NovedadTipo } from '../portal/novedad';
+import { aplicarMesa } from '../portal/mesa';
 import { esVideo } from '../portal/ultimo';
 import { hapticFeedback } from '../utils/haptics';
 
@@ -33,7 +34,10 @@ export const PafNovedadBox: React.FC<{
 
   const publicar = async () => {
     if (busy) return;
-    const r = aplicarNovedad(project, raw, { tipo, fijar: tipo === 'novedad' && fijar, newId: newItemId });
+    // Misma lógica que la mesa de la ficha: la entrega queda "Entregado" y el pedido con 7 días de plazo
+    const hoy = new Date().toLocaleDateString('en-CA');
+    const modo = tipo === 'entrega' ? 'entregar' : tipo === 'pedido' ? 'pedir' : 'contar';
+    const r = aplicarMesa(project, modo, raw, { fijar: tipo === 'novedad' && fijar, hoy, newId: newItemId, portal: `${window.location.origin}/portal` });
     if ('error' in r) { setMsg({ ok: false, texto: r.error }); return; }
     const updates = r.updates as Partial<Project>;
     setBusy(true);

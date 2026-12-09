@@ -635,6 +635,25 @@ export function applyAvisos(tasks: PafTask[], avisos: PafAviso[]): PafTask[] | n
   return changed ? next : null;
 }
 
+/**
+ * El "Terminé" del estudio, aplicado en el servidor (análisis 09/12): sin depender de que el CRM esté abierto.
+ * Devuelve lo que cambia en el proyecto y en el portal publicado, o null si no hay nada que cambiar.
+ */
+export function terminadoDesdeServidor(
+  pafTareas: PafTask[] | undefined,
+  portal: { tareas?: { id: string; estado: string }[]; tareasHabilitadas?: string[] } | undefined,
+  aviso: PafAviso
+): { proyecto: { pafTareas: PafTask[] } | null; portal: { tareas: any[]; tareasHabilitadas: string[] } | null } {
+  const next = applyAvisos(pafTareas || [], [aviso]);
+  const enPortal = (portal?.tareas || []).some((t) => t.id === aviso.tareaId && t.estado === 'habilitada');
+  return {
+    proyecto: next ? { pafTareas: next } : null,
+    portal: enPortal
+      ? { tareas: (portal!.tareas || []).map((t) => (t.id === aviso.tareaId ? { ...t, estado: 'enviada' } : t)), tareasHabilitadas: (portal!.tareasHabilitadas || []).filter((id) => id !== aviso.tareaId) }
+      : null,
+  };
+}
+
 export const APPROVAL_CHANNELS = ['WhatsApp', 'Reunión', 'Correo', 'Portal', 'Otro'] as const;
 
 /** Aprobación de Juan: queda registrada con fecha y canal */

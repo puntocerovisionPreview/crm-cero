@@ -106,8 +106,10 @@ export function armarPasos(
   const pasos = [...out.values()].filter((c) => c.tareas.length || c.entregas.length);
   for (const c of pasos) {
     c.estado = c.tareas.some((t) => pendiente(t) && suya(t)) ? 'te_toca'
-      : c.entregas.some((e) => e.decision && (e.estado || 'en_revision') === 'en_revision') ? 'revisar'
-        : c.tareas.some((t) => t.estado !== 'aprobada') ? 'nosotros'
+      // Una entrega que le pediste que mire es suya aunque no tenga "qué decidir" (antes salía como lista)
+      : c.entregas.some((e) => (e.estado || 'en_revision') === 'en_revision' && (e.decision || e.estado === 'en_revision')) ? 'revisar'
+        // Con ajustes: la seguimos nosotros, no está lista
+        : c.tareas.some((t) => t.estado !== 'aprobada') || c.entregas.some((e) => e.estado === 'ajustes') ? 'nosotros'
           : 'listo';
   }
   const rango: Record<PasoEstado, number> = { te_toca: 1, revisar: 2, nosotros: 3, listo: 4 };

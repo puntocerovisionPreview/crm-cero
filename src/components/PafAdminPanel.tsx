@@ -730,6 +730,19 @@ function usePortalDraft(project: Project, meetings: AgendaMeeting[], onUpdatePro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
+  // Si el portal cambió desde afuera (el alta que completó el estudio, Copiloto, otra pestaña),
+  // el borrador lo toma: así el próximo cambio tuyo no publica una versión vieja.
+  useEffect(() => {
+    const ext = project.pafPortal;
+    if (!ext || pending) return;
+    const snap = snapshot(ext);
+    if (snap === lastSaved.current) return;
+    lastSaved.current = snap;
+    setDraft(ext);
+    setEmailsText((ext.emails || []).join(', '));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.pafPortal]);
+
   // Si cambia la próxima reunión en la agenda, el portal publicado se actualiza solo
   const today = new Date().toLocaleDateString('en-CA');
   // Lo que sale de la agenda (próxima reunión, la que está por confirmar y cuántas van):

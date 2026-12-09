@@ -51,10 +51,13 @@ type ProyectoPedidos = {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** El tema del método se muestra solo en el primer paso que lo usa (el Kit no repite el Excel) */
-const temaDelPaso = (paso: PasoCamino): TemaPlantilla | undefined => {
-  if (!paso.tema || PASOS_CAMINO.find((p) => p.tema === paso.tema)?.id !== paso.id) return undefined;
-  return PRESENCIA_TEMAS.find((t) => t.id === paso.tema);
+/** Los temas del método de este paso; cada uno se muestra solo en el primer paso que lo usa (el Kit no repite el Excel) */
+const temasDelPaso = (paso: PasoCamino): TemaPlantilla[] => {
+  const usa = (p: PasoCamino, id: TemaId) => p.tema === id || !!p.temasExtra?.includes(id);
+  return [...(paso.temasExtra || []), ...(paso.tema ? [paso.tema] : [])]
+    .filter((id) => PASOS_CAMINO.find((p) => usa(p, id))?.id === paso.id)
+    .map((id) => PRESENCIA_TEMAS.find((t) => t.id === id))
+    .filter((t): t is TemaPlantilla => !!t);
 };
 
 export function pedidosDelPaso(
@@ -73,9 +76,8 @@ export function pedidosDelPaso(
     return { estado, ...(estado === 'la_tiene' && t?.fecha && t.fecha < today ? { atrasada: true } : {}) };
   };
 
-  // 1. Lo del método
-  const tema = temaDelPaso(paso);
-  if (tema) {
+  // 1. Lo del método (Contenido e Instagram trae los dos temas)
+  for (const tema of temasDelPaso(paso)) {
     const empezado = !!p.pafTemas?.[tema.id]?.empezado;
     for (const pl of tema.tareas) {
       const t = tareas.find((x) => !usadas.has(x.id) && x.tema === tema.id && !x.recursoId && norm(x.titulo) === norm(pl.titulo));

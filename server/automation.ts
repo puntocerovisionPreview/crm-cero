@@ -167,7 +167,8 @@ const MIN = 60 * 1000;
 async function loadFrequentData(db: Firestore, today: string): Promise<PeriodicData> {
   const manana = addDays(today, 1);
   const [pendientes, deHoy, meetings, projects, incomes, fixedExpenses, personalRecurrings, visitas] = await Promise.all([
-    leerConMemoria('tasks:pendientes', 2 * MIN, async () => docsDe(await db.collection('tasks').where('completed', '==', false).get())),
+    // Las pendientes cambian poco: cada 30 minutos (antes se releían en cada vuelta). Las de hoy, abajo, siguen frescas
+    leerConMemoria('tasks:pendientes', 30 * MIN, async () => docsDe(await db.collection('tasks').where('completed', '==', false).get())),
     // Por si alguna tarea de hoy quedó sin el campo "completed"
     leerConMemoria(`tasks:${today}`, 2 * MIN, async () => docsDe(await db.collection('tasks').where('date', '==', today).get())),
     leerConMemoria(`meetings:${today}`, 2 * MIN, async () => docsDe(await db.collection('meetings').where('date', '>=', today).where('date', '<=', manana).get())),

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Copy, FileText, Trash2 } from 'lucide-react';
+import { Copy, FileText, MessageCircle, Trash2 } from 'lucide-react';
+import { formatWhatsAppUrl } from '../utils/contact';
 import { AgendaMeeting, Project } from '../types';
 import { newItemId } from '../panels/model';
 import { nextMeeting, type PafReporte } from '../portal/model';
@@ -94,7 +95,12 @@ export const PafReportes: React.FC<{ project: Project; meetings: AgendaMeeting[]
           {campo('viene', '4. Lo que viene', 2)}
           {campo('numeros', '5. Números (solo los reales, con su fuente)', 2, 'Ej: publicaciones de la semana: 3 · visitas al perfil: 412 (Instagram, 7 días)')}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => copiar(reporteTexto(f, project.clientName, nombre))} className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]"><Copy className="w-3 h-3" />{copied ? 'Copiado' : 'Copiar para el mail'}</button>
+            <button type="button" onClick={() => copiar(reporteTexto(f, project.clientName, nombre))} className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]"><Copy className="w-3 h-3" />{copied ? 'Copiado' : 'Copiar el texto (para el PDF)'}</button>
+            {/* Método: el reporte va en PDF a 03_Resultados/Reportes y se avisa por WhatsApp, sin mail */}
+            {project.clientPhone && (
+              <a href={formatWhatsAppUrl(project.clientPhone, `¡Hola ${nombre}! Te dejé el reporte de la semana (del ${ddmm(f.desde)} al ${ddmm(f.hasta)}) en tu carpeta, en Resultados › Reportes. Cualquier duda, me decís por acá.`)}
+                target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-[#25D366]/15 px-2.5 py-1 text-[11px] font-bold text-[#128C4A]"><MessageCircle className="w-3 h-3" />Avisarle por WhatsApp</a>
+            )}
             <button type="button" onClick={() => guardar(false)} className="rounded-lg bg-[var(--bg-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)]">Guardar</button>
             <button type="button" onClick={() => guardar(true)} className="btn-solid-primary px-2.5 py-1 text-[11px]">Guardar y publicar</button>
             <button type="button" onClick={() => onOpen(false)} className="ml-auto text-[11px] text-[var(--text-secondary)]">Cancelar</button>

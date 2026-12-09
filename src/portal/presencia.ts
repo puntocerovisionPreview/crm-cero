@@ -119,7 +119,7 @@ export const PRESENCIA_TEMAS: TemaPlantilla[] = [
       { titulo: 'Subir el registro de obra de la semana', paraQue: 'Es lo que hace que tu contenido sea real y no genérico.', detalle: 'En Materiales › Registro de obra: fotos y videos cortos de lo que avanzó. Imaginate que somos un cliente muy exigente que quiere ver el paso a paso.', pideArchivos: true, carpeta: 'registro' },
       { titulo: 'Aprobar la propuesta de contenido de la semana', paraQue: 'Nada se publica sin tu aprobación: así sale a tiempo lo que aprobaste.', detalle: 'Te avisamos cuando está lista en tu calendario de contenido y el día límite para aprobarla.' },
     ],
-    entregas: [{ titulo: 'Pilares y plan del mes', decision: 'el plan del mes', canal: 'la app de contenido' }],
+    entregas: [{ titulo: 'Pilares y plan del mes', decision: 'el plan del mes', canal: 'Asana' }],
   },
   {
     id: 'instagram', titulo: 'Instagram', hito: 4, servicio: 'contenido',
@@ -183,7 +183,7 @@ export const ADQUISICION_TEMAS: TemaPlantilla[] = [
     completoCuando: ['Calendario del mes con objetivo de cada pieza', 'Calendario aprobado'],
     reunion: { titulo: 'Reunión de contenido para atraer', objetivo: 'Presentar el calendario del mes por etapa del embudo', conCM: true, horas: 1 },
     tareas: [{ titulo: 'Aprobar el calendario del mes', paraQue: 'Para publicar con objetivo y no por publicar.' }],
-    entregas: [{ titulo: 'Calendario del mes (embudo)', decision: 'el calendario', canal: 'la app de contenido' }] }),
+    entregas: [{ titulo: 'Calendario del mes (embudo)', decision: 'el calendario', canal: 'Asana' }] }),
   A({ id: 'a_casos', titulo: 'Casos de éxito', hito: 2,
     objetivo: 'Mostrar 2 o 3 obras reales contadas como casos: problema, solución y resultado.',
     completoCuando: ['Obras elegidas', 'Fotos, datos y testimonios recibidos', 'Casos publicados en la web e Instagram'],

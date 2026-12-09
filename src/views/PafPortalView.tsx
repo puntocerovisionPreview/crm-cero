@@ -444,7 +444,39 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
     ...accesosSueltos.slice(0, ACCESOS_ARRIBA).map((x, i) => ({ key: `ac${i}`, titulo: x.nombre, sub: accessHost(x.url), color: accessIcon(x.nombre, x.url) === 'asana' ? '#FFF0EE' : COLORES_ACCESO[i % COLORES_ACCESO.length], url: x.url, nombre: x.nombre })),
   ];
 
+  const tieneHoy = !p.arranque?.pendiente && !enPausa && tuyas.length > 0;
+  const recorridoBloque = (enRecorrido && (
+              <button type="button" onClick={() => hayAvances && irA('avances')} className={`block w-full rounded-[32px] bg-[#191B20] text-left text-[#F6F3EE] transition hover:-translate-y-0.5 ${embedded ? 'p-5' : 'p-5 sm:px-8 sm:py-7'}`}>
+                <span className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className={`font-serif ${embedded ? 'text-2xl' : 'text-2xl sm:text-[30px]'}`}>Tu recorrido · {p.recorrido === 'web' ? 'Tu web' : ETAPAS.find((x) => x.id === etapa)!.label}</span>
+                  <span className="text-[13px] text-[#CFCAC0]">{hito} de {HITOS.length}</span>
+                </span>
+                <span className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${HITOS.length}, minmax(0, 1fr))` }}>
+                  {HITOS.map((h, i) => {
+                    const hecho = hechos.includes(i + 1);
+                    const actual = i + 1 === hito && !hecho;
+                    return (
+                      <span key={i} className="flex min-w-0 flex-col gap-2.5">
+                        <span className="h-2.5 rounded-full" style={{ background: hecho ? '#3DD68C' : actual ? 'var(--marca)' : '#3A3D45' }} />
+                        <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-[15px] leading-snug ${hecho || actual ? '' : 'text-[#CFCAC0]'}`}>{h}</span>
+                        {(hecho || actual) && <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-xs`} style={{ color: hecho ? '#7BE3B0' : 'color-mix(in srgb, var(--marca) 55%, white)' }}>{hecho ? 'listo' : 'ahora'}</span>}
+                      </span>
+                    );
+                  })}
+                </span>
+                <span className={`mt-3 block font-serif text-xl ${embedded ? '' : 'sm:hidden'}`}>{HITOS[hito - 1]}</span>
+                {(infoHito || queSigue) && (
+                  <span className={`mt-5 grid gap-4 border-t border-[#3A3D45] pt-4 ${embedded ? '' : 'sm:grid-cols-2'}`}>
+                    {infoHito && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Ahora estamos en</span><span className="mt-1 block text-[15px] leading-snug">{infoHito.trabajo}</span><span className="mt-1 block text-[13px] text-[#CFCAC0]">Lo damos por cerrado cuando: {infoHito.seCompleta.charAt(0).toLowerCase()}{infoHito.seCompleta.slice(1)}</span></span>}
+                    {queSigue && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Lo que sigue</span><span className="mt-1 block text-[15px] leading-snug">{queSigue}</span></span>}
+                  </span>
+                )}
+                {hayAvances && <span className="mt-3 inline-flex items-center gap-1 text-xs text-[#CFCAC0]">Ver todo lo que logramos <ArrowRight className="h-3.5 w-3.5" /></span>}
+              </button>
+            ));
+
   return (
+    <ContactoCtx.Provider value={{ whatsapp, estudio: p.estudio }}>
     <Shell right={readOnly ? undefined : account} marca={p.marca} embedded={embedded} logo={p.logo} estudio={p.estudio}
       nav={tabs.length > 1 ? <TopTabs tabs={tabs} tab={leyendo ? 'inicio' : tab} onChange={irA} /> : undefined}>
       {readOnly && !embedded && <p className="mb-6 rounded-[var(--radius-control)] border border-dashed border-[var(--border-strong)] px-4 py-2 text-xs text-[var(--text-secondary)]">Vista previa: así ve {p.estudio} su portal ahora. Es solo lectura: los botones no hacen nada.</p>}
@@ -521,36 +553,8 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
             {p.arranque?.pendiente && <ArranqueForm clienteId={p.clienteId} estudio={p.estudio} email={email} readOnly={readOnly || demo} />}
             {p.arranque?.creando && <ArranqueCreando />}
 
-            {/* Tu recorrido, grande: cada paso con su nombre */}
-            {enRecorrido && (
-              <button type="button" onClick={() => hayAvances && irA('avances')} className={`block w-full rounded-[32px] bg-[#191B20] text-left text-[#F6F3EE] transition hover:-translate-y-0.5 ${embedded ? 'p-5' : 'p-5 sm:px-8 sm:py-7'}`}>
-                <span className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className={`font-serif ${embedded ? 'text-2xl' : 'text-2xl sm:text-[30px]'}`}>Tu recorrido · {p.recorrido === 'web' ? 'Tu web' : ETAPAS.find((x) => x.id === etapa)!.label}</span>
-                  <span className="text-[13px] text-[#CFCAC0]">{hito} de {HITOS.length}</span>
-                </span>
-                <span className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${HITOS.length}, minmax(0, 1fr))` }}>
-                  {HITOS.map((h, i) => {
-                    const hecho = hechos.includes(i + 1);
-                    const actual = i + 1 === hito && !hecho;
-                    return (
-                      <span key={i} className="flex min-w-0 flex-col gap-2.5">
-                        <span className="h-2.5 rounded-full" style={{ background: hecho ? '#3DD68C' : actual ? 'var(--marca)' : '#3A3D45' }} />
-                        <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-[15px] leading-snug ${hecho || actual ? '' : 'text-[#CFCAC0]'}`}>{h}</span>
-                        {(hecho || actual) && <span className={`${embedded ? 'hidden' : 'hidden sm:block'} text-xs`} style={{ color: hecho ? '#7BE3B0' : 'color-mix(in srgb, var(--marca) 55%, white)' }}>{hecho ? 'listo' : 'ahora'}</span>}
-                      </span>
-                    );
-                  })}
-                </span>
-                <span className={`mt-3 block font-serif text-xl ${embedded ? '' : 'sm:hidden'}`}>{HITOS[hito - 1]}</span>
-                {(infoHito || queSigue) && (
-                  <span className={`mt-5 grid gap-4 border-t border-[#3A3D45] pt-4 ${embedded ? '' : 'sm:grid-cols-2'}`}>
-                    {infoHito && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Ahora estamos en</span><span className="mt-1 block text-[15px] leading-snug">{infoHito.trabajo}</span><span className="mt-1 block text-[13px] text-[#CFCAC0]">Lo damos por cerrado cuando: {infoHito.seCompleta.charAt(0).toLowerCase()}{infoHito.seCompleta.slice(1)}</span></span>}
-                    {queSigue && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Lo que sigue</span><span className="mt-1 block text-[15px] leading-snug">{queSigue}</span></span>}
-                  </span>
-                )}
-                {hayAvances && <span className="mt-3 inline-flex items-center gap-1 text-xs text-[#CFCAC0]">Ver todo lo que logramos <ArrowRight className="h-3.5 w-3.5" /></span>}
-              </button>
-            )}
+            {/* Tu recorrido: arriba si no tiene nada que hacer; si tiene, va después (en el celular, lo de hoy primero) */}
+            {!tieneHoy && recorridoBloque}
 
             {/* Lo tuyo y lo nuestro, lado a lado */}
             {!p.arranque?.pendiente && !enPausa && (
@@ -618,6 +622,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                 )}
               </div>
             )}
+            {tieneHoy && recorridoBloque}
             {p.arranque?.pendiente && error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
 
             {/* Accesos: la bienvenida, su carpeta y lo de siempre, a un toque */}
@@ -838,6 +843,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
       </footer>
       {tabs.length > 1 && <BottomNav tabs={tabs} tab={leyendo ? 'inicio' : tab} onChange={irA} embedded={embedded} />}
     </Shell>
+    </ContactoCtx.Provider>
   );
 }
 
@@ -941,8 +947,16 @@ function IconTile({ icon: Icon, fuerte = false }: { icon: React.ElementType; fue
   );
 }
 
+/** El WhatsApp de Juan y el nombre del estudio, para responder desde cualquier parte del portal */
+const ContactoCtx = React.createContext<{ whatsapp: string; estudio: string }>({ whatsapp: '', estudio: '' });
+
 function DeliveryRow({ d, nuevo, sinTitulo }: { d: PafPortalDoc['entregas'][number]; nuevo?: boolean; sinTitulo?: boolean }) {
   const hasta = d.hasta ? formatDisplayDate(d.hasta, 'medium') : '';
+  const { whatsapp, estudio } = React.useContext(ContactoCtx);
+  // Responder una entrega (análisis 09/12): el portal no aprueba solo; la respuesta va por WhatsApp a Juan
+  const responder = whatsapp && d.estado === 'en_revision'
+    ? (texto: string) => `https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`
+    : null;
   return (
     <div className="py-4">
       <div className="flex items-start gap-4">
@@ -969,8 +983,16 @@ function DeliveryRow({ d, nuevo, sinTitulo }: { d: PafPortalDoc['entregas'][numb
       {d.decision && d.estado !== 'aprobada' && d.estado !== 'entregada' && (
         <p className="mt-3 rounded-[var(--radius-control)] border-l-[3px] border-l-[var(--marca)] bg-[var(--bg-surface-muted)] px-3 py-2 text-sm text-[var(--text-primary)]">
           <span className="text-[var(--text-tertiary)]">Necesitamos que decidas: </span>{d.decision}
-          {(hasta || d.canal) && <span className="block text-xs text-[var(--text-secondary)]">{hasta && `Hasta el ${hasta}`}{hasta && d.canal ? ' · ' : ''}{d.canal && `Confirmalo por ${d.canal}`}</span>}
+          {hasta && <span className="block text-xs text-[var(--text-secondary)]">Hasta el {hasta}</span>}
         </p>
+      )}
+      {responder && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href={responder(`Hola Juan, soy de ${estudio}. Vi «${d.titulo}»: va así, avancemos.`)} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] px-4 text-sm font-medium" style={{ background: 'var(--marca)', color: 'var(--marca-text)' }}>Va así</a>
+          <a href={responder(`Hola Juan, soy de ${estudio}. Vi «${d.titulo}» y cambiaría: `)} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-[40px] items-center rounded-[var(--radius-control)] border border-[var(--border-subtle)] px-4 text-sm font-medium text-[var(--text-primary)]">Quiero cambiar algo</a>
+        </div>
       )}
     </div>
   );

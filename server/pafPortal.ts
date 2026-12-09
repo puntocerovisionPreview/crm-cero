@@ -1,14 +1,15 @@
 import type express from 'express';
 import type { Firestore } from 'firebase-admin/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import { CLIENTE_ID_RE, PAF_PORTAL_COLLECTION, checkPieza, checkTerminado, portalPieces } from '../src/portal/model';
+import { CLIENTE_ID_RE, PAF_PORTAL_COLLECTION, checkPieza, checkTerminado, portalPieces, terminadoDesdeServidor } from '../src/portal/model';
 import { PAF_VISITAS_COLLECTION } from '../src/portal/salud';
 import { ClientPanel, applyClientAction, panelDocId, parseClientAction, snapshotOf } from '../src/panels/model';
 
 /**
  * PORTAL PAF: cuando el estudio toca "Terminé", el portal guarda el aviso en Firestore
  * y además llama acá para que te llegue el aviso (push / Telegram) aunque el CRM esté cerrado.
- * Solo avisa: no cambia nada. Verifica la cuenta, el portal, la tarea y que el aviso exista.
+ * Además pasa la tarea a "Avisó que terminó" en la ficha y en el portal (antes solo pasaba con el CRM abierto).
+ * Nunca aprueba. Verifica la cuenta, el portal, la tarea y que el aviso exista.
  */
 
 // Las cuentas de Juan (mismas que ALLOWED_EMAILS): sus entradas al portal no cuentan como visita
@@ -67,6 +68,17 @@ export function registerPafPortalRoutes(
       if (aviso.empty) return res.status(409).json({ error: 'Aviso no encontrado' });
       const project = await db.collection('projects').where('pafClienteId', '==', clienteId).limit(1).get();
       const url = project.empty ? '/clientes' : `/clientes/${project.docs[0].id}`;
+      // Marca la tarea en la ficha y en el portal (si falla, el aviso igual quedó y el CRM lo toma al abrirse)
+      try {
+        const a = aviso.docs[0];
+        const creado = (a.data().creadoEn as any)?.toDate?.() as Date | undefined;
+        const cambio = terminadoDesdeServidor(project.empty ? [] : (project.docs[0].data() as any).pafTareas, portal,
+          { id: a.id, tareaId, email, creadoEn: (creado || new Date()).toISOString() });
+        if (cambio.proyecto && !project.empty) await project.docs[0].ref.update(cambio.proyecto);
+        if (cambio.portal) await db.collection(PAF_PORTAL_COLLECTION).doc(clienteId).update(cambio.portal);
+      } catch (err) {
+        console.warn('[portal PAF] no se pudo marcar la tarea:', (err as Error).message);
+      }
       res.json({ ok: true });
       await notify(`✅ ${portal.estudio} terminó una tarea`, `"${check.titulo}". Revisala y aprobala desde su ficha.`, url).catch(() => undefined);
     } catch (err) {
