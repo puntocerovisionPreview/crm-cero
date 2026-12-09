@@ -6,6 +6,7 @@ import {
   Project, 
   IncomeRecord, 
   ExpenseRecord,
+  Payment,
   DEFAULT_PROJECT_STATUSES,
   DEFAULT_EXPENSE_CATEGORIES,
   ProjectType,
@@ -56,6 +57,7 @@ import { generateCalendarICS } from '../utils/calendarIcs';
 import { requestNotificationPermission, getNotificationPermissionStatus } from '../utils/notifications';
 import { RECURRENCE_OPTIONS, makeRecurrence } from '../utils/recurrence';
 import type { TaskRecurrencePreset } from '../types';
+import { planQuickCobro } from '../utils/quickCobro';
 import { prepDateFor, prepDayLabel, suggestedMeetingPrep } from '../prospecting/callPrep';
 
 export type QuickAddType = 'tarea' | 'reunion' | 'proyecto' | 'ingreso' | 'gasto' | 'objetivo';
@@ -78,6 +80,8 @@ interface Props {
   onAddMeeting: (meeting: Omit<AgendaMeeting, 'id' | 'createdAt'>) => void;
   onAddProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onAddIncome: (income: Omit<IncomeRecord, 'id' | 'createdAt'>) => void;
+  /** Cobro de un cliente: va por el registro de pagos real para que descuente la cuota. */
+  onAddProjectPayment?: (projectId: string, payment: Payment) => void;
   onAddExpense?: (expense: Omit<ExpenseRecord, 'id' | 'createdAt'>) => void;
   onAddWeeklyGoal?: (title: string, category?: 'ventas' | 'produccion' | 'organizacion' | 'general') => void;
 }
@@ -93,6 +97,7 @@ export const QuickAddModal: React.FC<Props> = ({
   onAddMeeting,
   onAddProject,
   onAddIncome,
+  onAddProjectPayment,
   onAddExpense = () => {},
   onAddWeeklyGoal = () => {},
 }) => {
@@ -610,16 +615,22 @@ export const QuickAddModal: React.FC<Props> = ({
       }
 
       hapticFeedback.success();
-      onAddIncome({
+      const cobro = {
         title: finalTitle,
         amount: finalAmount,
-        currency: incomeCurrency || parsedNLPreview?.currency || 'USD',
+        currency: (incomeCurrency || parsedNLPreview?.currency || 'USD') as 'USD' | 'ARS',
         date: incomeDate || today,
-        month: getMonthKey(incomeDate || today),
         status: incomeStatus,
         projectId: pId,
         projectName: pName,
-      });
+      };
+      const plan = planQuickCobro(cobro);
+      if (plan.kind === 'payment' && onAddProjectPayment) {
+        // Con cliente: va por el registro de pagos real y descuenta la cuota
+        onAddProjectPayment(plan.projectId, plan.payment);
+      } else {
+        onAddIncome({ ...cobro, month: getMonthKey(cobro.date) });
+      }
     } else if (activeType === 'gasto') {
       const finalTitle = (expenseTitle.trim() || fallbackTitle).trim();
       const finalAmount = expenseAmount ? Number(expenseAmount) : (parsedNLPreview?.amount || 0);
@@ -1805,20 +1816,23 @@ export const QuickAddModal: React.FC<Props> = ({
 
               {projects.length > 0 && (
                 <div>
-                  <label className="text-[11px] font-bold text-zinc-400 block mb-1 uppercase">
-                    Vincular a Proyecto (opcional)
+                  <label className="text-[13px] font-medium text-[var(--text-secondary)] block mb-1">
+                    ¿De qué cliente es? (descuenta la cuota)
                   </label>
                   <select
                     value={selectedProjectId}
                     onChange={e => setSelectedProjectId(e.target.value)}
                     className="w-full text-base sm:text-xs text-zinc-200 bg-zinc-950 border border-zinc-800 rounded-xl p-3 focus:outline-none focus:border-[var(--accent)]"
                   >
-                    <option value="" className="bg-zinc-900">Sin vincular / General del Estudio</option>
-                    {projects.map(p => (
-                      <option key={p.id} value={p.id} className="bg-zinc-900">
-                        📁 {p.clientName} ({p.status})
-                      </option>
-                    ))}
+                    <option value="" className="bg-zinc-900">Cobro suelto (sin cliente)</option>
+                    {projects
+                      .filter(p => (!p.archived && !p.isLead) || p.id === selectedProjectId)
+                      .sort((a, b) => a.clientName.localeCompare(b.clientName, 'es'))
+                      .map(p => (
+                        <option key={p.id} value={p.id} className="bg-zinc-900">
+                          {p.clientName}
+                        </option>
+                      ))}
                   </select>
                 </div>
               )}

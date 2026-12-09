@@ -2345,7 +2345,9 @@ export default function App() {
     const targetProject = projects.find(p => p.id === projectId);
     if (!targetProject) return;
 
-    const existingPayments = targetProject.payments || [];
+    // Si el cliente todavía no tiene la lista de pagos, se parte de lo que ya se le reconoce
+    // (cuotas viejas o ingresos vinculados), así el primer pago nuevo no los tapa.
+    const existingPayments = Array.isArray(targetProject.payments) ? targetProject.payments : getProjectPayments(targetProject, incomes);
     const isEditing = existingPayments.some(p => p.id === payment.id);
 
     // 1. IncomeRecord Synchronization (Automatic 1:1 sync, no double load)
@@ -4208,6 +4210,7 @@ export default function App() {
           onUpdatePersonalStudyItem={handleUpdateStudyItem}
           onDeletePersonalStudyItem={handleDeleteStudyItem}
           onNavigate={navigate}
+          onNotify={showToast}
           onOpenQuickAdd={(type?: any, defaultDate?: string) => {
             const validTypes: QuickAddType[] = ['tarea', 'reunion', 'proyecto', 'ingreso', 'gasto', 'objetivo'];
             const cleanType = typeof type === 'string' && validTypes.includes(type as any) ? (type as QuickAddType) : 'ingreso';
@@ -4718,6 +4721,7 @@ export default function App() {
         onAddMeeting={handleAddMeeting}
         onAddProject={handleAddProject}
         onAddIncome={handleAddIncome}
+        onAddProjectPayment={(projectId, payment) => handleSaveProjectPayment(projectId, payment)}
         onAddExpense={handleAddExpense}
         onAddWeeklyGoal={handleAddWeeklyGoal}
       />

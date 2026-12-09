@@ -37,7 +37,7 @@ interface Props {
   usdRate?: number;
   studioSettings?: StudioPaymentSettings;
   onNavigateToProject: (projectId: string) => void;
-  onRegisterPaymentForProject: (project: Project, cuotaId?: string) => void;
+  onRegisterPaymentForProject: (project: Project, cuotaId?: string, suggested?: { amount?: number; currency?: 'USD' | 'ARS'; note?: string }) => void;
 }
 
 export const StudioMonthlyRevenueOverview: React.FC<Props> = ({
@@ -460,13 +460,17 @@ export const StudioMonthlyRevenueOverview: React.FC<Props> = ({
                       type="button"
                       onClick={() => {
                         hapticFeedback.medium();
-                        onRegisterPaymentForProject(project, item.cuotaId);
+                        onRegisterPaymentForProject(project, item.cuotaId, item.isPaid ? undefined : {
+                          amount: item.pendingAmount,
+                          currency: item.currency,
+                          note: item.cuotaTitle,
+                        });
                       }}
                       className="min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-[var(--radius-control)] btn-solid-primary text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-xs"
                       title="Registrar pago de esta cuota"
                     >
                       <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>{item.isPaid ? 'Pago extra' : 'Registrar pago'}</span>
+                      <span>{item.isPaid ? 'Cobro extra' : 'Registrar cobro'}</span>
                     </button>
                   </div>
                 </div>

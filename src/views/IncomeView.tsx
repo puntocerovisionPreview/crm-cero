@@ -76,6 +76,8 @@ import { ActiveClientsCashflowProjection } from '../components/ActiveClientsCash
 import { CategoryBudgetManager } from '../components/CategoryBudgetManager';
 import { StudioMonthlyRevenueOverview } from '../components/StudioMonthlyRevenueOverview';
 import { DEFAULT_USD_RATE } from '../utils/currency';
+import { planQuickCobro } from '../utils/quickCobro';
+import { buildAbono } from '../utils/abonos';
 
 interface Props {
   incomes: IncomeRecord[];
@@ -98,6 +100,8 @@ interface Props {
   onAddFixedExpense?: (item: Omit<StudioFixedExpense, 'id' | 'createdAt'>) => void;
   onUpdateFixedExpense?: (id: string, updates: Partial<StudioFixedExpense>) => void;
   onDeleteFixedExpense?: (id: string) => void;
+  /** Aviso corto abajo (toast) para confirmar lo que se guardó */
+  onNotify?: (message: string) => void;
 }
 
 type FinancialSubTab = 'resumen' | 'movimientos' | 'cronogramas' | 'recurrentes' | 'gastos-fijos' | 'proyeccion' | 'presupuestos';
@@ -123,6 +127,7 @@ export const IncomeView: React.FC<Props> = ({
   onAddFixedExpense = () => {},
   onUpdateFixedExpense = () => {},
   onDeleteFixedExpense = () => {},
+  onNotify,
 }) => {
   const today = getTodayString();
   const currentYear = Number(today.slice(0, 4));
@@ -175,6 +180,7 @@ export const IncomeView: React.FC<Props> = ({
   const [invoicingFilter, setInvoicingFilter] = useState<'all' | 'pending' | 'invoiced'>('all');
   const [selectedProjectForPayment, setSelectedProjectForPayment] = useState<Project | null>(null);
   const [showRegisterPaymentModal, setShowRegisterPaymentModal] = useState(false);
+  const [paymentSuggestion, setPaymentSuggestion] = useState<{ amount?: number; currency?: 'USD' | 'ARS'; note?: string } | null>(null);
 
   // Month navigation
   const handlePrevMonth = () => {
@@ -208,19 +214,29 @@ export const IncomeView: React.FC<Props> = ({
     const linkedProj = projects.find(p => p.id === formProjectId);
 
     if (movementType === 'ingresos') {
-      onAddIncome({
+      const plan = planQuickCobro({
         title: formTitle.trim(),
-        concept: formTitle.trim(),
         category: formCategory,
         amount: Number(formAmount),
         currency: formCurrency,
         date: formDate,
-        month: monthKey,
         status: formStatus === 'pagado' ? 'cobrado' : (formStatus as 'cobrado' | 'pendiente'),
         projectId: linkedProj ? linkedProj.id : undefined,
         projectName: linkedProj ? linkedProj.clientName : undefined,
         notes: formNotes.trim() || undefined,
       });
+      if (plan.kind === 'payment' && onSavePayment) {
+        // Cobro de un cliente: va como pago del cliente para que descuente la cuota
+        onSavePayment(plan.projectId, plan.payment);
+      } else {
+        const income = plan.kind === 'income' ? plan.income : null;
+        if (income) onAddIncome(income);
+        else onAddIncome({
+          title: formTitle.trim(), concept: formTitle.trim(), category: formCategory, amount: Number(formAmount),
+          currency: formCurrency, date: formDate, month: monthKey, status: 'cobrado',
+          projectId: linkedProj?.id, projectName: linkedProj?.clientName, notes: formNotes.trim() || undefined,
+        });
+      }
     } else {
       onAddExpense({
         title: formTitle.trim(),
@@ -243,35 +259,29 @@ export const IncomeView: React.FC<Props> = ({
     setShowInlineAddMovement(false);
   };
 
-  // Submit Recurring Plan
+  // Submit Recurring Plan: el abono vive en el cliente, así que el cliente es obligatorio
+  const [recError, setRecError] = useState<string | null>(null);
   const handleSubmitRecurring = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recTitle.trim() || !recAmount || Number(recAmount) <= 0) return;
-
-    hapticFeedback.success();
-    playItemCreated();
-    const linkedProj = projects.find(p => p.id === recProjectId);
-
-    const newPlan: RecurringIncomePlan = {
-      id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      title: recTitle.trim(),
-      amount: Number(recAmount),
+    const result = buildAbono(projects, {
+      title: recTitle,
+      amount: Number(recAmount) || 0,
       currency: recCurrency,
       frequency: recFrequency,
       startDate: recStartDate,
-      nextDueDate: recStartDate,
-      active: true,
-      projectId: linkedProj ? linkedProj.id : undefined,
-      clientName: linkedProj ? linkedProj.clientName : undefined,
-      createdAt: getTodayString(),
-    };
-
-    if (linkedProj) {
-      const existing = linkedProj.recurringPlans || [];
-      onUpdateProject(linkedProj.id, {
-        recurringPlans: [...existing, newPlan],
-      });
+      projectId: recProjectId,
+    }, getTodayString());
+    if (result.ok === false) {
+      hapticFeedback.warning();
+      setRecError(result.error);
+      return;
     }
+
+    hapticFeedback.success();
+    playItemCreated();
+    setRecError(null);
+    onUpdateProject(result.projectId, { recurringPlans: result.recurringPlans });
+    onNotify?.(`Abono guardado en ${result.clientName}`);
 
     setRecTitle('');
     setRecAmount('');
@@ -432,8 +442,20 @@ export const IncomeView: React.FC<Props> = ({
     });
   };
 
-  // Quick Register Payment from Commitment
+  // Registrar cobro de una cuota: abre el mismo modal de siempre con la cuota precargada
   const handleRegisterPaymentFromCommitment = (project: Project, commitment: FlexiblePaymentCommitment) => {
+    const amountLeft = Math.max(0, Number(commitment.amount) - Number(commitment.amountPaid || 0));
+    if (onSavePayment) {
+      hapticFeedback.medium();
+      setPaymentSuggestion({
+        amount: amountLeft > 0 ? amountLeft : undefined,
+        currency: commitment.currency || project.estimatedCurrency || 'USD',
+        note: commitment.title,
+      });
+      setSelectedProjectForPayment(project);
+      setShowRegisterPaymentModal(true);
+      return;
+    }
     hapticFeedback.success();
     playTaskDone();
     const amountToPay = Math.max(0, Number(commitment.amount) - Number(commitment.amountPaid || 0));
@@ -830,7 +852,8 @@ export const IncomeView: React.FC<Props> = ({
               const p = projects.find(x => x.id === id);
               if (p && onOpenProject360) onOpenProject360(p);
             }}
-            onRegisterPaymentForProject={(p) => {
+            onRegisterPaymentForProject={(p, _cuotaId, suggested) => {
+              setPaymentSuggestion(suggested || null);
               setSelectedProjectForPayment(p);
               setShowRegisterPaymentModal(true);
             }}
@@ -1352,6 +1375,7 @@ export const IncomeView: React.FC<Props> = ({
                             onClick={(e) => {
                               e.stopPropagation();
                               hapticFeedback.light();
+                              setPaymentSuggestion(null);
                               setSelectedProjectForPayment(proj);
                               setShowRegisterPaymentModal(true);
                             }}
@@ -1599,19 +1623,23 @@ export const IncomeView: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-[var(--text-secondary)] block mb-1">Vincular a Proyecto:</label>
+                  <label className="text-[11px] text-[var(--text-secondary)] block mb-1">Cliente del abono *</label>
                   <select
                     value={recProjectId}
                     onChange={e => setRecProjectId(e.target.value)}
                     className="w-full bg-[var(--bg-app)] border border-[var(--border-subtle)] rounded-xl px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none"
                   >
-                    <option value="">— Ninguno (Abono libre) —</option>
-                    {projects.map(p => (
+                    <option value="">Elegí el cliente…</option>
+                    {projects.filter(p => (!p.archived && !p.isLead) || p.id === recProjectId).map(p => (
                       <option key={p.id} value={p.id}>{p.clientName}</option>
                     ))}
                   </select>
                 </div>
               </div>
+
+              {recError && (
+                <p role="alert" className="text-[13px] font-medium text-[var(--semantic-red)]">{recError}</p>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <button
@@ -1743,6 +1771,7 @@ export const IncomeView: React.FC<Props> = ({
           incomes={incomes}
           personalAccounts={personalAccounts}
           usdRate={usdRate}
+          suggestedPayment={paymentSuggestion}
           onSavePayment={(payment, options) => {
             if (onSavePayment) {
               onSavePayment(selectedProjectForPayment.id, payment, options);

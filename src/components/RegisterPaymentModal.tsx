@@ -37,6 +37,8 @@ interface Props {
     }
   ) => void;
   onDeletePayment?: (paymentId: string) => void;
+  /** Cobro nuevo con la cuota ya elegida: monto, moneda y concepto precargados. */
+  suggestedPayment?: { amount?: number; currency?: 'USD' | 'ARS'; note?: string } | null;
 }
 
 export const RegisterPaymentModal: React.FC<Props> = ({
@@ -49,6 +51,7 @@ export const RegisterPaymentModal: React.FC<Props> = ({
   initialPayment,
   onSavePayment,
   onDeletePayment,
+  suggestedPayment,
 }) => {
   const billing = calculateProjectBilling(project, incomes);
   const today = getTodayString();
@@ -88,19 +91,21 @@ export const RegisterPaymentModal: React.FC<Props> = ({
     } else {
       // New payment: suggest remaining balance. Si ya está saldado queda vacío,
       // antes se precargaba el precio total y era fácil cobrar dos veces.
-      const defaultAmount = billing.saldoPendiente > 0 ? String(billing.saldoPendiente) : '';
+      const defaultAmount = suggestedPayment?.amount && suggestedPayment.amount > 0
+        ? String(suggestedPayment.amount)
+        : billing.saldoPendiente > 0 ? String(billing.saldoPendiente) : '';
       setAmount(defaultAmount);
-      setCurrency(billing.currency);
+      setCurrency(suggestedPayment?.currency || billing.currency);
       setDate(today);
       setMethod('transferencia');
-      setNote('');
+      setNote(suggestedPayment?.note || '');
       setDestinationAccountId('');
       setInvoiced(false);
       setDolarRef(billing.currency === 'ARS' && usdRate ? String(usdRate) : '');
       setShowAdvanced(false);
       setCreateFollowUpCommitment(false);
     }
-  }, [isOpen, initialPayment, project.id]);
+  }, [isOpen, initialPayment, project.id, suggestedPayment?.amount, suggestedPayment?.note]);
 
   if (!isOpen) return null;
 
@@ -167,24 +172,25 @@ export const RegisterPaymentModal: React.FC<Props> = ({
 
   return (
     <Sheet
-      label={isEditing ? 'Editar pago' : 'Registrar pago'}
+      label={isEditing ? 'Editar cobro' : 'Registrar cobro'}
       onClose={onClose}
-      className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden text-zinc-100"
+      className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden text-[var(--text-primary)] max-h-[92vh] overflow-y-auto"
     >
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/80">
+          <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] flex items-center justify-between bg-[var(--bg-surface-elevated)]">
           <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+            <span className="text-[13px] text-[var(--text-secondary)]">
               {project.clientName}
             </span>
-            <h3 className="text-base font-bold text-[var(--text-primary)] font-heading">
-              {isEditing ? 'Editar Pago Registrado' : 'Registrar Pago Real'}
+            <h3 className="text-[17px] font-semibold text-[var(--text-primary)] font-display">
+              {isEditing ? 'Editar cobro' : 'Registrar cobro'}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer"
+            aria-label="Cerrar"
+            className="w-11 h-11 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -210,7 +216,7 @@ export const RegisterPaymentModal: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleFillFullBalance}
-                  className="text-[10.5px] font-mono text-purple-500 hover:text-purple-400 cursor-pointer font-medium"
+                  className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-2 cursor-pointer font-medium"
                 >
                   Autocompletar saldo ({formatCurrencyAmount(billing.saldoPendiente, billing.currency)})
                 </button>
@@ -302,7 +308,7 @@ export const RegisterPaymentModal: React.FC<Props> = ({
 
           {/* Aviso inteligente de pago parcial */}
           {isPartial && (
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 space-y-2 animate-in fade-in">
+            <div className="p-3 rounded-xl bg-[var(--semantic-amber-subtle)] border border-[var(--border-subtle)] text-[var(--semantic-amber)] space-y-2 animate-in fade-in">
               <div className="flex items-center gap-1.5 font-semibold text-[11px]">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>Pago parcial: quedará un saldo de {formatCurrencyAmount(saldoRestante, currency, true)}</span>
@@ -449,7 +455,7 @@ export const RegisterPaymentModal: React.FC<Props> = ({
               className="flex-1 sm:flex-initial px-5 py-2.5 rounded-xl btn-solid-primary font-semibold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-98 cursor-pointer"
             >
               <Check className="w-4 h-4" />
-              <span>{isEditing ? 'Guardar Cambios' : 'Confirmar Pago'}</span>
+              <span>{isEditing ? 'Guardar cambios' : 'Guardar cobro'}</span>
             </button>
           </div>
         </form>
