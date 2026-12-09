@@ -11,7 +11,8 @@ import {
   PAF_STAGES, 
   PafStage, 
   TimeLog,
-  ProjectVisualStatus
+  ProjectVisualStatus,
+  esClientePaf, esClienteWeb,
 } from '../types';
 import { 
   ArrowLeft, 
@@ -178,8 +179,8 @@ export const ClientDetailView: React.FC<Props> = ({
   onOpenStudioPaymentSettings,
   onNewDocument,
 }) => {
-  const isPaf = project.serviceType === 'paf' || project.projectType === 'paf_pro' || project.projectType === 'paf_base';
-  const isWebClient = !isPaf && (project.serviceType === 'web' || project.projectType === 'web');
+  const isPaf = esClientePaf(project);
+  const isWebClient = !isPaf && esClienteWeb(project);
 
   // Dynamic Billing Calculation from Real Payments
   const billing = calculateProjectBilling(project, incomes);
@@ -640,6 +641,11 @@ export const ClientDetailView: React.FC<Props> = ({
   // De un vistazo: cuatro números que además te llevan a su parte de la ficha
   const tareasAbiertas = clientTasks.filter((t) => !t.completed);
   const tareasAtrasadas = tareasAbiertas.filter((t) => t.date && t.date < todayStr).length;
+  // PAF y web: cuenta lo mismo que el tablero de la ficha (lo que tiene el estudio y lo que nos toca)
+  const conPortal = isPaf || isWebClient;
+  const suyas = (project.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio');
+  const nuestras = (project.pafTareas || []).filter((t) => t.estado === 'enviada' || (t.estado === 'habilitada' && t.responsable && t.responsable !== 'estudio')).length + (project.pafEntregas || []).filter((d) => !d.estado).length;
+  const suyasVencidas = suyas.filter((t) => t.fecha && t.fecha < todayStr).length;
   const proximaReunion = clientMeetings.filter((m) => !m.completed && m.date >= todayStr).sort((a, b) => `${a.date}${a.time || ''}`.localeCompare(`${b.date}${b.time || ''}`))[0];
   const fechaCorta = (d: string) => (d === todayStr ? 'Hoy' : d.slice(5).split('-').reverse().join('/'));
   const irATrabajo = () => { setFichaSection('cliente'); setActiveTab('trabajo'); };
@@ -661,10 +667,10 @@ export const ClientDetailView: React.FC<Props> = ({
     },
     {
       key: 'tareas', label: 'Tareas', icon: IconTareas,
-      value: tareasAbiertas.length ? `${tareasAbiertas.length} ${tareasAbiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'Ninguna',
-      hint: tareasAtrasadas ? `${tareasAtrasadas} ${tareasAtrasadas === 1 ? 'atrasada' : 'atrasadas'}` : 'Nada atrasado',
-      tone: tareasAtrasadas ? 'warn' : undefined,
-      on: currentSection === 'cliente' && shownTab === 'trabajo', go: irATrabajo,
+      value: conPortal ? (suyas.length || nuestras ? `${suyas.length} suyas · ${nuestras} nuestras` : 'Ninguna') : tareasAbiertas.length ? `${tareasAbiertas.length} ${tareasAbiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'Ninguna',
+      hint: conPortal ? (suyasVencidas ? `${suyasVencidas} ${suyasVencidas === 1 ? 'vencida' : 'vencidas'} de su lado` : 'Nada vencido') : tareasAtrasadas ? `${tareasAtrasadas} ${tareasAtrasadas === 1 ? 'atrasada' : 'atrasadas'}` : 'Nada atrasado',
+      tone: (conPortal ? suyasVencidas : tareasAtrasadas) ? 'warn' : undefined,
+      on: conPortal ? false : currentSection === 'cliente' && shownTab === 'trabajo', go: conPortal ? () => setFichaSection('portal') : irATrabajo,
     },
     {
       key: 'reunion', label: 'Próxima reunión', icon: IconReunion,

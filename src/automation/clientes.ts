@@ -4,13 +4,14 @@
  * los avisos antes y después de cada reunión y el recordatorio de reportes del viernes.
  */
 import type { AgendaMeeting, Project } from '../types';
+import { esClientePaf, esClienteWeb } from '../types';
 import { escapeHtml } from './messages';
 import { accesosDemorados, temasParaEmpezar } from '../portal/presenciaAuto';
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); };
 const activos = (projects: Project[]) => projects.filter((p) => !p.archived && !p.isLead && !p.ejemplo);
-const esPaf = (p: Project) => p.serviceType === 'paf' || (!!p.projectType && p.projectType.startsWith('paf'));
+const esPaf = (p: Project) => esClientePaf(p);
 const prepListas = (m: AgendaMeeting) => Object.values(m.prep || {}).filter((v) => v?.trim()).length;
 const titulo = (m: AgendaMeeting) => m.title.split(' · ')[0].replace(/^\[Ejemplo\]\s*/, '');
 
@@ -95,7 +96,7 @@ export function buildClientesSemana(projects: Project[], meetings: AgendaMeeting
     .forEach((e) => lines.push(`• ${escapeHtml(p.clientName)} decide «${escapeHtml(e.titulo)}» hasta el ${ddmm(e.hasta!)}`)));
   ps.filter((p) => p.proximaAccion && p.proximaAccion.responsable !== 'yo' && !p.proximaAccion.bloqueado)
     .forEach((p) => lines.push(`• Esperando a ${escapeHtml(p.clientName)}: ${escapeHtml(p.proximaAccion!.necesita || p.proximaAccion!.texto)}`));
-  ps.filter((p) => !p.proximaAccion).forEach((p) => lines.push(`• ${escapeHtml(p.clientName)} no tiene próxima acción: definila`));
+  ps.filter((p) => !p.proximaAccion && !esPaf(p) && !esClienteWeb(p)).forEach((p) => lines.push(`• ${escapeHtml(p.clientName)} no tiene próxima acción: definila`));
   return lines.length ? ['<b>Tus clientes esta semana</b>', ...lines].join('\n') : '';
 }
 

@@ -27,7 +27,7 @@ export function leerNovedad(raw: string): { texto: string; link: string | null; 
   return { texto, link, tipo };
 }
 
-type ProyectoNovedad = {
+export type ProyectoNovedad = {
   clientName: string;
   pafAnuncios?: PafAnnouncement[];
   pafEntregas?: PafDelivery[];

@@ -62,6 +62,8 @@ describe('avisos de clientes para Juan', () => {
     const txt = buildClientesSemana([p, { ...base, id: 'z', clientName: 'Sin acción' }], [{ id: 'm', projectId: 'p', title: 'Seguimiento · Estudio Río', date: '2026-11-10', time: '09:00', completed: false } as any], '2026-11-09');
     expect(txt).toContain('10/11 09:00 · Estudio Río: Seguimiento');
     expect(txt).toContain('Esperando a Estudio Río: Su aprobación del presupuesto');
-    expect(txt).toContain('Sin acción no tiene próxima acción');
+    // En PAF no se pide una próxima acción a mano (la ficha muestra "Lo que sigue")
+    expect(txt).not.toContain('Sin acción no tiene próxima acción');
+    expect(buildClientesSemana([{ ...base, serviceType: 'otro', id: 'z', clientName: 'Sin acción' }], [], '2026-11-09')).toContain('Sin acción no tiene próxima acción');
   });
 });

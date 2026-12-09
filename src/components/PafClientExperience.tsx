@@ -42,7 +42,7 @@ export function PafClientExperience({ data, panel, panelError, token }: { data: 
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10 space-y-6">
       <div className="flex items-center justify-between gap-3"><BrandLogo size="sm" /><span className="text-xs text-zinc-400">Tu espacio de trabajo con .CERO</span></div>
       <header className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-amber-950/30 p-6 sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[.2em] text-amber-400">{data.programName} · Acompañamiento de 12 semanas</p>
+        <p className="text-xs font-bold uppercase tracking-[.2em] text-amber-400">{data.programName} · Acompañamiento PAF</p>
         <h1 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-tight break-words">{data.studentName}</h1>
         <p className="mt-3 text-zinc-300 max-w-2xl leading-relaxed">Un lugar para ver qué construimos, qué sigue y cómo avanzar juntos.</p>
         <div className="mt-5 flex flex-wrap gap-2 text-xs text-zinc-300">

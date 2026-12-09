@@ -4,6 +4,10 @@
  * el tablero, la ficha, el Inicio y los avisos. Funciones puras.
  */
 import type { AgendaMeeting, Project } from '../types';
+import { esClientePaf, esClienteWeb } from '../types';
+/** PAF y web se manejan con "Lo que sigue" (no con una próxima acción escrita a mano) */
+const conSigue = (p: Project) => esClientePaf(p) || esClienteWeb(p);
+import { loQueSigue } from './sigue';
 import { accesosDemorados } from './presenciaAuto';
 
 export const PAF_VISITAS_COLLECTION = 'paf_visitas';
@@ -84,7 +88,8 @@ export function saludCliente(p: Project, ctx: { meetings: AgendaMeeting[]; visit
   const fin = p.deliveryDate;
   if (fin && fin >= today && diasEntre(today, fin) <= 14) add('atencion', `Termina el programa el ${ddmm(fin)}: hablá de cómo sigue`);
 
-  if (!p.proximaAccion) add('atencion', 'Sin próxima acción definida');
+  // En PAF no se escribe una próxima acción a mano: la ficha muestra "Lo que sigue"
+  if (!p.proximaAccion && !conSigue(p)) add('atencion', 'Sin próxima acción definida');
 
   motivos.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'riesgo' ? -1 : 1));
   return { nivel: motivos.some((m) => m.nivel === 'riesgo') ? 'riesgo' : motivos.length ? 'atencion' : 'ok', motivos };
@@ -127,6 +132,7 @@ export function resumenCliente(p: Project, salud: SaludCliente, ctx: { meetings:
   if (motivo) partes.push(partes.length ? motivo.texto.charAt(0).toLowerCase() + motivo.texto.slice(1) : motivo.texto);
   if (!partes.length) {
     const proxima = ctx.meetings.filter((m) => m.projectId === p.id && !m.completed && !m.proposed && m.date >= ctx.today).map((m) => m.date).sort()[0];
+    if (!a && conSigue(p)) { const s = loQueSigue(p, ctx.meetings, ctx.today); return s.accion ? `${s.texto}.` : proxima ? `Todo en orden. Próxima reunión el ${ddmm(proxima)}.` : 'Todo en orden.'; }
     return !a ? 'Le falta definir la próxima acción.' : proxima ? `Todo en orden. Próxima reunión el ${ddmm(proxima)}.` : 'Todo en orden.';
   }
   return `${partes.join('. Además, ')}.`;

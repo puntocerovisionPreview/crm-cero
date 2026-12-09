@@ -16,7 +16,10 @@ describe('cada cliente en una frase', () => {
     const p = { ...base, proximaAccion: { texto: 'Kit', responsable: 'yo', actualizada: '' }, installments: [{ id: 'c', number: 1, dueDate: '2026-11-01', amount: 1, paid: false }] };
     expect(frase(p)).toBe('Te toca: Kit. Además, cuota atrasada desde el 01/11.');
     expect(frase({ ...base, proximaAccion: { texto: 'x', responsable: 'cliente', actualizada: '' } }).startsWith('Esperando')).toBe(true);
-    expect(frase(base)).toBe('Le falta definir la próxima acción.');
+    // Un cliente que no es PAF ni web sigue pidiendo su próxima acción
+    expect(frase({ ...base, serviceType: 'otro' })).toBe('Le falta definir la próxima acción.');
+    // PAF: en vez de pedirla, dice lo que sigue (el 07/11 es sábado: falta el reporte)
+    expect(frase(base)).toBe('Falta el reporte de esta semana.');
   });
   it('cómo viene en la ficha', () => {
     const p = { ...base, proximaAccion: { texto: 'Kit', responsable: 'yo', actualizada: '' } };

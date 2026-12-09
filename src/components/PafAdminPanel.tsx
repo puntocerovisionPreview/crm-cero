@@ -26,8 +26,13 @@ import { PafWeekGoals } from './PafWeekGoals';
 import { PafAnnouncements } from './PafAnnouncements';
 import { PafBloques } from './PafBloques';
 import { PafCamino } from './PafCamino';
-import { PafNovedadBox } from './PafNovedadBox';
-import { PafCarriles } from './PafCarriles';
+import { PafMesa, type PresetMesa } from './PafMesa';
+import { PafSigue, WebEtapas } from './PafSigue';
+import { loQueSigue } from '../portal/sigue';
+import { nombreContacto } from '../portal/mesa';
+import { mandarPedido, pedidosDelPaso } from '../portal/pedidos';
+import { rondasWeb } from '../portal/webRondas';
+import { PafCarriles, type Sugerido } from './PafCarriles';
 import { PafBibliotecaPanel } from './PafBibliotecaPanel';
 import { PafHitosCard, confirmarHito } from './PafHitosCard';
 import { PafPlanSection } from './PafPlanSection';
@@ -77,6 +82,8 @@ const ACCIONES: { id: Exclude<Adding, null>; label: string; icon: React.ElementT
   { id: 'biblioteca', label: 'De la Biblioteca', icon: BookOpen, color: '#FF8A3D' },
   { id: 'bloque', label: 'Al portal', icon: LayoutPanelTop, color: '#F2D48A', section: 'portal' },
 ];
+/** Lo que es solo del método PAF: a un cliente web no le aparece */
+const SOLO_PAF: string[] = ['biblioteca', 'semana', 'reporte'];
 /** Lo de menos uso, en una fila chica */
 const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; section: Section }[] = [
   { id: 'anuncio', label: 'Aviso fijado', icon: Megaphone, section: 'portal' },
@@ -86,7 +93,7 @@ const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; 
 ];
 
 const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hint: string }> = {
-  ahora: { label: 'Tareas', icon: ListChecks, hint: 'Todo lo que le pediste, por cómo está. Un botón por tarea; lo demás, en «Más».' },
+  ahora: { label: 'Todas las tareas', icon: ListChecks, hint: 'Todo lo que le pediste, por cómo está: revisar lo que terminó, aprobar o pedir ajustes.' },
   plan: { label: 'Plan', icon: Route, hint: 'Los temas del método, con su checklist y sus hitos.' },
   reuniones: { label: 'Reuniones', icon: CalendarDays, hint: 'Agendar, mover y anotar lo que acordaron.' },
   entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Visible = lo ve en su portal.' },
@@ -137,6 +144,42 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const upcoming = meetings.filter((m) => m.projectId === project.id && !m.completed && m.date >= today).length;
   const hasWeek = !!portal.draft.resumen.trim();
   const done = () => setAdding(null);
+  // Mesa, "Lo que sigue" y lo del paso a un toque (dic 2026)
+  const [preset, setPreset] = useState<PresetMesa | null>(null);
+  const nombre = nombreContacto(project);
+  const portalUrl = `${window.location.origin}/portal`;
+  const sigue = loQueSigue(project, meetings, today);
+  const [biblio, setBiblio] = useState<Recurso[] | null>(null);
+  useEffect(() => { if (showAlta) loadBiblioteca().then(setBiblio).catch(() => setBiblio([])); }, [showAlta]);
+  const paso = showAlta ? pasoAhora(project) : null;
+  const sugeridos: Sugerido[] = paso && biblio ? pedidosDelPaso(project, paso, biblio, today, true).filter((x) => x.estado === 'sin_mandar').slice(0, 4).map((x) => ({
+    id: x.key, titulo: x.titulo, detalle: x.origen === 'biblioteca' ? (x.modo === 'ver' ? 'De la Biblioteca · para mirar' : 'De la Biblioteca') : 'Del método',
+    onMandar: () => {
+      try {
+        hapticFeedback.light();
+        const antes = new Set((project.pafTareas || []).filter((t) => t.estado === 'habilitada').map((t) => t.id));
+        const cambios = mandarPedido(project, x, paso, { ahora: new Date().toISOString(), hoy: today, newId: newItemId });
+        // Lo que recién le mandaste toma plazo solo (7 días)
+        if (cambios.pafTareas) cambios.pafTareas = cambios.pafTareas.map((t) => (t.estado === 'habilitada' && !antes.has(t.id) ? conPlazo(t, today) : t));
+        const updates = { ...cambios, ...conHistorial(project, `Le mandó «${x.titulo}»`) } as Partial<Project>;
+        onUpdateProject(project.id, updates);
+        republishIfPublished({ ...project, ...updates }, meetings).catch(() => undefined);
+      } catch { /* el pedido ya no está */ }
+    },
+  })) : [];
+  const recordar = (lista: { titulo: string; fecha?: string }[]) => {
+    const texto = recordatorioPendientes(nombre, lista, portalUrl, today);
+    if (project.clientPhone && texto) window.open(formatWhatsAppUrl(project.clientPhone, texto), '_blank', 'noopener');
+    else navigator.clipboard?.writeText(texto).catch(() => undefined);
+  };
+  const hacerSigue = () => {
+    hapticFeedback.light();
+    if (sigue.accion === 'revisar') ir('ahora');
+    else if (sigue.accion === 'reporte') quick({ id: 'reporte', section: 'portal' });
+    else if (sigue.accion === 'reunion') quick({ id: 'reunion', section: 'reuniones' });
+    else if (sigue.accion === 'entregar' && sigue.id) setPreset({ modo: 'entregar', entregaId: sigue.id, titulo: (project.pafEntregas || []).find((d) => d.id === sigue.id)?.titulo, n: Date.now() });
+    else if (sigue.accion === 'recordar') recordar((project.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio' && t.fecha && t.fecha < today).map((t) => ({ titulo: t.titulo, fecha: t.fecha })));
+  };
 
   const quick = (q: { id: Exclude<Adding, null>; section?: Section }) => {
     hapticFeedback.light();
@@ -166,39 +209,28 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
       <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={verPreview} onTogglePreview={togglePreview} />
       {!ancho && showPreview && portal.published && <PortalPreview portal={portal.published} />}
 
-      {/* El camino de PAF: el próximo paso, qué les habilitás y las tareas sueltas */}
-      {showAlta && <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />}
+      {/* Arriba, el camino: en PAF el paso del método; en una web, sus 5 etapas */}
+      {showAlta
+        ? <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />
+        : <WebEtapas hito={portal.draft.hito} rondas={rondasWeb(project)} rondasIncluidas={project.webRondas ?? 2} onHito={(h) => portal.set({ hito: h })} />}
 
-      {/* Cómo estamos: le toca al estudio, nos toca, listo */}
-      <PafCarriles project={project} onIr={(d) => ir(SECCION_VIEJA[d] || (d as Section))} />
+      {/* Lo que sigue: una sola cosa, con su botón */}
+      <PafSigue sigue={sigue} onAccion={hacerSigue} />
 
-      {/* Hacer algo: contarle una novedad o una de las acciones de todos los días */}
+      {/* Quién mueve: le toca al estudio (con lo del paso a un toque), nos toca, listo */}
+      <PafCarriles project={project} onIr={(d) => ir(SECCION_VIEJA[d] || (d as Section))} sugeridos={sugeridos} quien={nombre || undefined}
+        onRecordar={(titulo, fecha) => recordar([{ titulo, fecha }])}
+        onEntregar={(id, titulo) => setPreset({ modo: 'entregar', entregaId: id, titulo, n: Date.now() })} />
+
+      {/* La mesa: entregarle, pedirle o contarle algo, con el WhatsApp listo */}
       <div className="space-y-2.5">
-        <PafNovedadBox project={project} meetings={meetings} onUpdateProject={onUpdateProject} />
-        <nav aria-label="Acciones" className="flex flex-wrap items-center gap-2">
-          {ACCIONES.map((q) => {
-            const on = adding === q.id;
-            const QIcon = q.icon;
-            return (
-              <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
-                className={`inline-flex h-11 items-center gap-2 rounded-2xl border px-4 text-sm font-semibold transition ${on ? 'border-transparent text-zinc-900' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'}`}
-                style={on ? { background: q.color } : undefined}>
-                <QIcon className="h-[18px] w-[18px]" style={on ? undefined : { color: q.color }} aria-hidden />{q.label}
-              </button>
-            );
-          })}
-          <span className="mx-1 hidden h-6 w-px bg-[var(--border-subtle)] sm:block" aria-hidden />
-          {MAS.map((q) => {
-            const QIcon = q.icon;
-            const on = adding === q.id;
-            return (
-              <button key={q.id} type="button" onClick={() => quick(q)} aria-pressed={on}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${on ? 'bg-[var(--text-primary)] text-[var(--bg-app)]' : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'}`}>
-                <QIcon className="h-3.5 w-3.5" />{q.label}
-              </button>
-            );
-          })}
-        </nav>
+        <PafMesa project={project} meetings={meetings} onUpdateProject={onUpdateProject} preset={preset}
+          extras={[
+            { id: 'acuerdo', label: 'Pegar charla', icon: MessageCircle, on: adding === 'acuerdo', onClick: () => quick({ id: 'acuerdo', section: 'reuniones' }) },
+            { id: 'reunion', label: 'Reunión', icon: CalendarPlus, on: adding === 'reunion', onClick: () => quick({ id: 'reunion', section: 'reuniones' }) },
+          ]}
+          mas={[...ACCIONES, ...MAS].filter((q) => !['tarea', 'entrega', 'reunion', 'acuerdo'].includes(q.id) && (showAlta || !SOLO_PAF.includes(q.id)))
+            .map((q) => ({ id: q.id, label: q.label, icon: q.icon, onClick: () => quick(q) }))} />
         {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
       </div>
 
@@ -261,6 +293,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
                 <PafBloques project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'bloque'} onDone={done} />
               </Card>
 
+              {showAlta && <>
               <Card id="paf-semana" title="Esta semana" action={adding !== 'semana' && <SmallButton onClick={() => setAdding('semana')}>{hasWeek ? 'Editar' : '+ Foco y objetivos'}</SmallButton>}>
                 {adding === 'semana' ? (
                   <div className="space-y-2">
@@ -271,10 +304,12 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
                 ) : hasWeek ? <p className="text-xs text-[var(--text-secondary)] whitespace-pre-line line-clamp-3">{portal.draft.resumen}</p> : <Empty>Sin foco cargado: no se muestra.</Empty>}
               </Card>
 
+              </>}
               <Card title="Mientras tanto, nosotros" hint="Opcional. Lo que querés contarle que estás haciendo, una línea por cosa. Si lo dejás vacío no aparece en su portal.">
                 <textarea className={input} rows={2} value={portal.draft.nosotros || ''} placeholder="Ej: Estamos armando tu kit de presencia: te lo mostramos la semana que viene." onChange={(e) => portal.set({ nosotros: e.target.value })} />
               </Card>
 
+              {showAlta && <>
               <Card title="Tus números" hint="Solo los reales, con fuente y período. El cliente los ve si prendés “Tus números” en Ajustes.">
                 <NumerosEditor draft={portal.draft} onChange={portal.set} />
               </Card>
@@ -282,6 +317,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
               <Card id="paf-reporte" title="Reporte del viernes" hint="Se arma con lo que cargaste en la semana. Los números los ponés vos." action={adding !== 'reporte' && <SmallButton onClick={() => setAdding('reporte')}>Armar reporte</SmallButton>}>
                 <PafReportes project={project} meetings={meetings} onUpdateProject={onUpdateProject} open={adding === 'reporte'} onOpen={(o) => setAdding(o ? 'reporte' : null)} />
               </Card>
+              </>}
 
               <PafHitosCard project={project} meetings={meetings} hito={portal.draft.hito} mostrarAvance={portal.draft.mostrarAvance !== false}
                 onSetHito={(n) => portal.set({ hito: n })} onToggleAvance={(v) => portal.set({ mostrarAvance: v })} onUpdateProject={onUpdateProject} recorrido={showAlta ? 'presencia' : 'web'} etapa={project.pafEtapa || 'presencia'} />
@@ -291,7 +327,7 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           {section === 'ahora' && (
             <>
               {showAlta && <AltaStatus pedido={portal.pedido} carpeta={project.pafDrive?.carpetaCompartida} />}
-              <TareasAhora work={work} meetings={meetings} onUpdateProject={onUpdateProject} adding={adding === 'tarea'} onAdding={(o) => setAdding(o ? 'tarea' : null)} />
+              <TareasAhora metodo={showAlta} work={work} meetings={meetings} onUpdateProject={onUpdateProject} adding={adding === 'tarea'} onAdding={(o) => setAdding(o ? 'tarea' : null)} />
             </>
           )}
 
@@ -898,7 +934,7 @@ const btnSuave = 'inline-flex h-9 items-center gap-1.5 rounded-xl border border-
  * Las tareas del cliente, agrupadas por cómo están (diseño del 05/12/2026): lo que dice que terminó
  * arriba, después lo que tiene, lo que no le mandaste y lo listo (plegado).
  */
-function TareasAhora({ work, meetings, onUpdateProject, adding, onAdding }: { work: Work; meetings: AgendaMeeting[]; onUpdateProject: (id: string, updates: Partial<Project>) => void; adding: boolean; onAdding: (o: boolean) => void }) {
+function TareasAhora({ metodo = true, work, meetings, onUpdateProject, adding, onAdding }: { metodo?: boolean; work: Work; meetings: AgendaMeeting[]; onUpdateProject: (id: string, updates: Partial<Project>) => void; adding: boolean; onAdding: (o: boolean) => void }) {
   const today = new Date().toLocaleDateString('en-CA');
   const paso = pasoAhora(work.project);
   const [biblio, setBiblio] = useState<Recurso[] | null>(null);
@@ -920,8 +956,8 @@ function TareasAhora({ work, meetings, onUpdateProject, adding, onAdding }: { wo
         <button type="button" onClick={() => onAdding(!adding)} aria-expanded={adding} className={`${btnFuerte} bg-[var(--text-primary)] text-[var(--bg-surface)]`}><Plus className="h-4 w-4" />Pedirle algo</button>
       </div>
       {adding && <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] p-3"><AddTask work={work} onDone={() => onAdding(false)} /></div>}
-      {paso && biblio && <PafPedidos project={work.project} meetings={meetings} onUpdateProject={onUpdateProject} paso={paso} biblio={biblio} esAhora soloSinMandar />}
-      {!t.length && !adding && <Empty>Todavía no le pediste nada. Lo del método lo mandás desde «Lo que le pedís», arriba; lo suelto, con «Pedirle algo».</Empty>}
+      {metodo && paso && biblio && <PafPedidos project={work.project} meetings={meetings} onUpdateProject={onUpdateProject} paso={paso} biblio={biblio} esAhora soloSinMandar />}
+      {!t.length && !adding && <Empty>{metodo ? 'Todavía no le pediste nada. Lo del paso aparece arriba, en el tablero, a un toque; lo suelto, con «Pedirle algo».' : 'Todavía no le pediste nada. Textos, fotos o accesos: «Pedirle algo».'}</Empty>}
       <Grupo titulo="Dice que terminó" n={revisar.length} color="#F5B942">{revisar.map(item)}</Grupo>
       <Grupo titulo="La tiene" n={laTiene.length} color="#5AA9FF">{laTiene.map(item)}</Grupo>
       <Grupo titulo="Sin mandar" n={sinMandar.length} color="var(--text-tertiary)" plegado>{sinMandar.map(item)}</Grupo>

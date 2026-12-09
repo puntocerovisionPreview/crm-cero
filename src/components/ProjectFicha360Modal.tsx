@@ -16,7 +16,8 @@ import {
   ProjectType,
   PAF_STAGES,
   PafStage,
-  PafConsultingSession
+  PafConsultingSession,
+  esClientePaf,
 } from '../types';
 import { 
   X, 
@@ -141,7 +142,7 @@ export const ProjectFicha360Modal: React.FC<Props> = ({
 }) => {
   if (!isOpen) return null;
 
-  const isPaf = project.projectType === 'paf_pro' || project.projectType === 'paf_base';
+  const isPaf = esClientePaf(project);
 
   const [activeSubTab, setActiveSubTab] = useState<'resumen' | 'paf' | 'horas' | 'enlaces' | 'tareas' | 'reuniones' | 'finanzas' | 'notas' | 'web_cobros'>(
     isPaf ? 'paf' : 'web_cobros'

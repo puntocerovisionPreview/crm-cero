@@ -19,7 +19,7 @@ describe('salud del cliente', () => {
     const p = { ...base, ...portal, installments: [{ id: 'c', number: 1, dueDate: '2026-11-01', amount: 100, paid: false }], proximaAccion: undefined };
     const s = saludCliente(p as any, { meetings: [reunion('2026-11-01'), reunion('2026-11-10', false)], today });
     expect(s.nivel).toBe('riesgo');
-    expect(s.motivos.map((m) => m.texto)).toEqual(['Cuota atrasada desde el 01/11', 'Nunca entró a su portal (publicado el 20/10)', 'Sin próxima acción definida']);
+    expect(s.motivos.map((m) => m.texto)).toEqual(['Cuota atrasada desde el 01/11', 'Nunca entró a su portal (publicado el 20/10)']);
   });
 
   it('tareas vencidas, sin reunión y fin del programa', () => {

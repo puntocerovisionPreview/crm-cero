@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Project, PafMilestone, PafStage, PAF_STAGES, ProjectType } from '../types';
+import { Project, PafMilestone, PafStage, PAF_STAGES, ProjectType, esClientePaf } from '../types';
 import { 
   Building2,
   Briefcase, 
@@ -42,15 +42,7 @@ export const PafDashboard: React.FC<Props> = ({
   const [tierFilter, setTierFilter] = useState<'todos' | 'paf_pro' | 'paf_base'>('todos');
 
   // Filter only PAF projects
-  const isPaf = (p: Project) => {
-    return (
-      p.projectType === 'paf_pro' ||
-      p.projectType === 'paf_base' ||
-      Boolean(p.pafStage) ||
-      (p.pafMilestones && p.pafMilestones.length > 0) ||
-      p.clientName.toLowerCase().includes('paf')
-    );
-  };
+  const isPaf = (p: Project) => esClientePaf(p);
 
   const allPafProjects = projects.filter(isPaf);
   const activePaf = allPafProjects.filter(p => !p.archived && p.status !== 'No concretado');

@@ -109,6 +109,22 @@ export function getServiceType(projectType?: ProjectType | string): 'paf' | 'web
   return 'otro';
 }
 
+/**
+ * La única regla para saber si un cliente es PAF. Si tiene servicio cargado, manda eso;
+ * si no (clientes viejos), su modalidad o que tenga etapa o hitos de PAF.
+ */
+export function esClientePaf(p: { serviceType?: string; projectType?: string; pafStage?: unknown; pafMilestones?: unknown[] }): boolean {
+  if (p.serviceType) return p.serviceType === 'paf';
+  if (p.projectType) return p.projectType.startsWith('paf');
+  return Boolean(p.pafStage) || (Array.isArray(p.pafMilestones) && p.pafMilestones.length > 0);
+}
+
+/** Cliente de desarrollo web (no PAF). */
+export function esClienteWeb(p: { serviceType?: string; projectType?: string }): boolean {
+  if (p.serviceType) return p.serviceType === 'web';
+  return p.projectType === 'web';
+}
+
 export const PAF_STAGES = [
   'Kick-Off & Diagnóstico',
   'Mes 1: Infra & Web',
@@ -407,6 +423,7 @@ export interface Project {
   pafTareas?: import('./portal/model').PafTask[]; // Tareas del estudio: el cliente ve solo las habilitadas
   pafHitos?: import('./portal/model').PafHitoConfirmado[]; // Hitos de Presencia confirmados (con evidencia privada)
   pafReportes?: import('./portal/model').PafReporte[]; // Reportes del viernes (el estudio ve los publicados)
+  webRondas?: number; // Web: rondas de cambios incluidas en la propuesta (si no, 2)
   pafEtapa?: import('./portal/presencia').Etapa; // Etapa del método en la que está (la activa Juan)
   pafEtapasContratadas?: import('./portal/presencia').Etapa[]; // Además de Presencia: Adquisición, Conversión
   pafEtapasInicio?: Partial<Record<import('./portal/presencia').Etapa, string>>; // Cuándo empezó cada etapa (YYYY-MM-DD)

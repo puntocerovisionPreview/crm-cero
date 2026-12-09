@@ -1,4 +1,4 @@
-import { Project } from '../types';
+import { Project, esClientePaf } from '../types';
 import { parseDate, formatDate, getTodayString } from './storage';
 
 export const SPANISH_MONTHS = [
@@ -63,14 +63,8 @@ export function formatDisplayDate(dateStr?: string, style: 'short' | 'medium' | 
  * Check if a project is PAF (Mentoría / Consultoría de 3 meses / 12 semanas).
  */
 export function isPafProject(project: Partial<Project>): boolean {
-  return (
-    project.projectType === 'paf_pro' ||
-    project.projectType === 'paf_base' ||
-    Boolean(project.pafStage) ||
-    (Boolean(project.pafMilestones) && project.pafMilestones!.length > 0) ||
-    Boolean(project.pafConsultingHoursTotal) ||
-    Boolean(project.clientName && project.clientName.toLowerCase().includes('paf'))
-  );
+  // Una sola regla para todo el CRM (dic 2026)
+  return esClientePaf(project);
 }
 
 /**

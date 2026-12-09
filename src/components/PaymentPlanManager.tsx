@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Project, ProjectInstallment, IncomeRecord } from '../types';
+import { Project, ProjectInstallment, IncomeRecord, esClientePaf } from '../types';
 import { 
   CreditCard, 
   Calendar, 
@@ -50,7 +50,7 @@ export const PaymentPlanManager: React.FC<Props> = ({
   const currentInstallments = getProjectInstallments(project);
 
   // Derive initial values based on project type and existing state
-  const isPaf = project.projectType?.startsWith('paf');
+  const isPaf = esClientePaf(project);
   const isPafPro = project.projectType === 'paf_pro';
   const isPafBase = project.projectType === 'paf_base';
 
