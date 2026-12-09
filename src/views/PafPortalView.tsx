@@ -9,6 +9,7 @@ import { auth } from '../firebaseAuth';
 import { isAllowedUser, signInWithGoogle, signOutUser } from '../utils/authAccess';
 import { formatDisplayDate } from '../utils/projectTimeline';
 import { AccessIcon, DriveLogo } from '../components/AccessIcon';
+import { acuerdoReciente } from '../portal/logros';
 import { ETAPAS, type Etapa } from '../portal/presencia';
 import { MATERIALES, type MaterialKey, PAF_DELIVERY_STATE_LABEL, PAF_RESPONSABLE_LABEL, hitoInfoDe, hitosDe, seccionesVisibles, type Recorrido } from '../portal/model';
 import { ACCESOS_ARRIBA, agruparDrive, PAF_PORTAL_LINK_KEYS, PAF_PORTAL_LINK_LABEL, accessHost, accessIcon, accessesFromEnlaces, calendarLink, isOverdue, portalItemKeys, type PafAviso, type PafPortalDoc, type PafPortalLinkKey } from '../portal/model';
@@ -102,7 +103,8 @@ const DEMO: PafPortalDoc = {
     { texto: 'Subir las fotos de obra', hecho: false, quien: 'estudio' },
   ],
   contacto: { whatsapp: '5491100000000' },
-  reuniones: [{ fecha: '2026-10-30', acuerdos: 'El foco es vivienda unifamiliar en zona norte. El tono: cercano y técnico.', proximosPasos: 'Ustedes: subir fotos de obra. Nosotros: borrador del mensaje para el martes.' }],
+  // En el ejemplo, la última reunión fue hace 2 días: así se ve el 'Hoy acordamos'
+  reuniones: [{ fecha: new Date(Date.now() - 2 * 86400000).toLocaleDateString('en-CA'), acuerdos: 'El foco es vivienda unifamiliar en zona norte. El tono: cercano y técnico.', proximosPasos: 'Ustedes: subir fotos de obra. Nosotros: borrador del mensaje para el martes.' }],
 };
 
 /** Claro u oscuro según el dispositivo del estudio (el CRM usa las mismas variables) */
@@ -420,6 +422,12 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
   // Qué carpeta de Materiales le toca llenar ahora (por las tareas que pide archivos)
   const carpetaPendiente = (id: MaterialKey) => tareas.some((t) => t.estado === 'habilitada' && !avisada(t) && t.pideArchivos && (t.carpeta || 'proyectos') === id);
   const enRecorrido = mostrarAvance && !!HITOS[hito - 1];
+  // "Cómo vamos": en qué estamos y qué sigue, sin plazo de meses (el avance se cuenta por hitos)
+  const infoHito = hitoInfoDe(p.recorrido, etapa)[hito - 1];
+  const etapasContratadas = p.etapas || ['presencia'];
+  const siguienteEtapa = etapasContratadas[etapasContratadas.indexOf(etapa) + 1];
+  const queSigue = HITOS[hito] || (siguienteEtapa ? `Etapa de ${ETAPAS.find((x) => x.id === siguienteEtapa)?.label}` : '');
+  const acordado = ver.acuerdos ? acuerdoReciente(p.reuniones, new Date().toLocaleDateString('en-CA')) : null;
   const enMarcha = ver.enMarcha ? p.enMarcha || [] : [];
   // Lo que le mandamos en las últimas 2 semanas (y ya no espera nada de él): que lo vea apenas entra
   const hace14 = (() => { const d = new Date(`${taskProps.today}T12:00:00`); d.setDate(d.getDate() - 14); return d.toISOString().slice(0, 10); })();
@@ -506,6 +514,9 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
               </section>
             ))}
 
+            {/* "Hoy acordamos": la última reunión queda arriba una semana */}
+            {acordado && !enPausa && <HoyAcordamos r={acordado} hoy={taskProps.today} waHref={waHref} />}
+
             {/* Alta sin Tally: lo primero es completar sus datos (con eso se crean sus carpetas) */}
             {p.arranque?.pendiente && <ArranqueForm clienteId={p.clienteId} estudio={p.estudio} email={email} readOnly={readOnly || demo} />}
             {p.arranque?.creando && <ArranqueCreando />}
@@ -531,6 +542,12 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                   })}
                 </span>
                 <span className={`mt-3 block font-serif text-xl ${embedded ? '' : 'sm:hidden'}`}>{HITOS[hito - 1]}</span>
+                {(infoHito || queSigue) && (
+                  <span className={`mt-5 grid gap-4 border-t border-[#3A3D45] pt-4 ${embedded ? '' : 'sm:grid-cols-2'}`}>
+                    {infoHito && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Ahora estamos en</span><span className="mt-1 block text-[15px] leading-snug">{infoHito.trabajo}</span><span className="mt-1 block text-[13px] text-[#CFCAC0]">Lo damos por cerrado cuando: {infoHito.seCompleta.charAt(0).toLowerCase()}{infoHito.seCompleta.slice(1)}</span></span>}
+                    {queSigue && <span className="block"><span className="block text-[11px] font-semibold uppercase tracking-[.2em] text-[#CFCAC0]">Lo que sigue</span><span className="mt-1 block text-[15px] leading-snug">{queSigue}</span></span>}
+                  </span>
+                )}
                 {hayAvances && <span className="mt-3 inline-flex items-center gap-1 text-xs text-[#CFCAC0]">Ver todo lo que logramos <ArrowRight className="h-3.5 w-3.5" /></span>}
               </button>
             )}
@@ -772,6 +789,7 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
               <PageTitle title="Tus avances" />
               {mostrarAvance && p.recorrido !== 'web' && <EtapasLine etapas={p.etapas || ['presencia']} actual={etapa} />}
             </div>
+            <LoUltimo portal={p} today={taskProps.today} isNew={isNew} />
             {verRecorrido && <Card className="p-5 sm:p-6"><Recorrido hito={hito} hechos={hechos} recorrido={p.recorrido} etapa={etapa} etapas={p.etapas || ['presencia']} /></Card>}
             {ver.semana && (p.resumenVisible || objetivos.length > 0) && (
               <Card className="p-5 sm:p-6">
@@ -803,7 +821,6 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
                 </div>
               </section>
             )}
-            <LoUltimo portal={p} today={taskProps.today} isNew={isNew} />
             {ver.tuMes && reportes.length > 0 && <TuMes reportes={reportes} />}
             {reportes.length > 0 && (
               <section>
@@ -825,6 +842,21 @@ function PortalScreen({ portal: p, email, demo, readOnly, embedded, onLogout, sw
 }
 
 type AccesoInicio = { key: string; titulo: string; sub?: string; color: string; icon?: React.ElementType; url?: string; nombre?: string; onClick?: () => void };
+/** La última reunión, arriba en Inicio durante una semana */
+function HoyAcordamos({ r, hoy, waHref }: { r: { fecha: string; acuerdos: string; proximosPasos: string }; hoy: string; waHref: string }) {
+  const cuando = r.fecha === hoy ? 'Hoy acordamos' : `Lo que acordamos el ${new Date(`${r.fecha}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric' })}`;
+  return (
+    <section aria-label="Lo que acordamos" className="rounded-[28px] border border-[var(--border-subtle)] bg-white p-5 shadow-sm sm:p-7">
+      <p className="text-[11px] font-semibold uppercase tracking-[.2em] text-[var(--marca)]">{cuando}</p>
+      <div className="mt-3 grid gap-5 sm:grid-cols-2">
+        {r.acuerdos && <div><p className="text-sm font-medium text-[var(--text-primary)]">Lo que decidimos</p><p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-[var(--text-secondary)]">{r.acuerdos}</p></div>}
+        {r.proximosPasos && <div><p className="text-sm font-medium text-[var(--text-primary)]">Lo que sigue</p><p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-[var(--text-secondary)]">{r.proximosPasos}</p></div>}
+      </div>
+      <p className="mt-4 text-sm text-[var(--text-tertiary)]">¿Algo no quedó así? {waHref ? <a href={waHref} target="_blank" rel="noopener noreferrer" className="text-[var(--text-primary)] underline underline-offset-4">Escribile a Juan</a> : 'Avisanos'} y lo ajustamos.</p>
+    </section>
+  );
+}
+
 /** Su Drive, adentro del portal: la carpeta general y las demás, cada una con su link */
 function DriveCarpetas({ carpetas, general, onClose }: { carpetas: { nombre: string; url: string }[]; general?: string; onClose: () => void }) {
   useEffect(() => {

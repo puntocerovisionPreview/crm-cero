@@ -13,7 +13,7 @@ import { pedidosDelPaso, mandarPedido, sacarPedido, avisoPedido, ESTADO_PEDIDO_L
 import { tipoDeLink, type PafBloque } from '../portal/bloques';
 import { inicioPrograma, semanaDelPrograma } from '../portal/presenciaAuto';
 import { saludCliente } from '../portal/salud';
-import { cambiarArranque, correrCuotas, cuotasSinCobrar, diasEntre } from '../portal/fechas';
+import { cambiarArranque, conPlazo, correrCuotas, cuotasSinCobrar, diasEntre, sumarDias } from '../portal/fechas';
 import type { Recurso } from '../biblioteca/model';
 
 export interface Ctx {
@@ -85,7 +85,7 @@ export function tareaNueva(
   if (!titulo) falla('Falta el título de la tarea.');
   const link = d.link ? safeHttpsUrl(d.link) || falla('El link tiene que empezar con https://') : undefined;
   const responsable = d.responsable === 'cm' || d.responsable === 'cero' ? d.responsable : undefined;
-  const t: PafTask = {
+  const t0: PafTask = {
     id: ctx.newId(), titulo, estado: d.mandar && !responsable ? 'habilitada' : 'borrador',
     ...(d.mandar && !responsable ? { habilitadaEn: ctx.ahora } : {}),
     ...(d.detalle ? { detalle: d.detalle } : {}), ...(fecha(d.fecha) ? { fecha: d.fecha } : {}),
@@ -93,6 +93,8 @@ export function tareaNueva(
     ...(d.paraQue ? { paraQue: d.paraQue } : {}), ...(responsable ? { responsable } : {}),
     ...(d.archivos ? { pideArchivos: true } : {}),
   };
+  // Mandada sin fecha: plazo de una semana, para que no quede sin seguimiento
+  const t = t0.estado === 'habilitada' ? conPlazo(t0, ctx.hoy) : t0;
   const visible = t.estado === 'habilitada';
   return {
     updates: { pafTareas: [...(p.pafTareas || []), t] },
@@ -113,8 +115,9 @@ export function tareaAccion(p: Pick<Project, 'pafTareas' | 'clientName'>, ref: s
     case 'mandar': {
       if (t.estado !== 'borrador') falla(`«${t.titulo}» ya la tiene (${ESTADO_CORTO[t.estado]}).`);
       const { motivo: _m, ...rest } = t;
-      lista = reemplazar({ ...rest, estado: 'habilitada', habilitadaEn: ctx.ahora });
-      que = 'mandada a su portal';
+      const nueva = conPlazo({ ...rest, estado: 'habilitada' as const, habilitadaEn: ctx.ahora }, ctx.hoy);
+      lista = reemplazar(nueva);
+      que = `mandada a su portal${!t.fecha && nueva.fecha ? ` (sin fecha: le pongo el ${ddmm(nueva.fecha)}; cambiala con "fecha")` : ''}`;
       break;
     }
     case 'aprobar':
@@ -316,6 +319,36 @@ export function accesoPrimero(p: Project, ref: string): Resultado {
   const l = accesosDe(p);
   const a = buscarAcceso(l, ref);
   return { updates: conAccesos(p, [a, ...l.filter((x) => x !== a)]), lineas: [`«${a.nombre}» pasa primero en sus accesos ("A un toque").`], nota: `Acceso primero: ${a.nombre}` };
+}
+
+// ---------- reporte de la semana ----------
+
+export function reporteNuevo(
+  p: Project,
+  d: { hicimos: string; aprobaste?: string; falta?: string; viene?: string; numeros?: string; desde?: string; hasta?: string },
+  ctx: Ctx,
+  portalUrl = '',
+): Resultado {
+  if (!d.hicimos?.trim()) falla('Falta qué hicimos esta semana (--hicimos "...").');
+  const hasta = fecha(d.hasta) || ctx.hoy;
+  const desde = fecha(d.desde) || sumarDias(hasta, -6);
+  const r = { id: ctx.newId(), desde, hasta, hicimos: d.hicimos.trim(), aprobaste: d.aprobaste?.trim() || '', falta: d.falta?.trim() || '', viene: d.viene?.trim() || '', numeros: d.numeros?.trim() || '', publicado: true, creadoEn: ctx.ahora };
+  const updates: Partial<Project> = { pafReportes: [...(p.pafReportes || []), r] };
+  // Si la sección de reportes estaba apagada para este cliente, se prende
+  if (p.pafPortal?.secciones?.reportes === false) updates.pafPortal = { ...p.pafPortal, secciones: { ...p.pafPortal.secciones, reportes: true } };
+  const nombre = (p.ownerName || p.clientName).split(' ')[0];
+  const whatsapp = [
+    `Hola ${nombre}! Te dejamos el resumen de la semana en tu portal${portalUrl ? `: ${portalUrl}` : '.'}`,
+    `Lo principal: ${r.hicimos.split('\n')[0].slice(0, 160)}`,
+    ...(r.viene ? [`Lo que viene: ${r.viene.split('\n')[0].slice(0, 160)}`] : []),
+    'Cualquier cosa, escribinos por acá.',
+  ].join('\n');
+  return {
+    updates,
+    lineas: [`Reporte del ${ddmm(desde)} al ${ddmm(hasta)} publicado en su portal (Avances).`, ...(updates.pafPortal ? ['Se prende la sección Reportes en su portal.'] : [])],
+    nota: `Reporte de la semana (${ddmm(desde)} al ${ddmm(hasta)})`,
+    whatsapp,
+  };
 }
 
 export function pausar(p: Project, hasta: string | undefined, ctx: Ctx): Resultado {

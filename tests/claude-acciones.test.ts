@@ -130,4 +130,33 @@ describe('acciones del puente', () => {
     const r = A.accesoNuevo(p, 'Resultados', 'https://drive.google.com/drive/folders/r', {}, ctx());
     expect(r.lineas[0]).toContain('Tu Drive');
   });
+
+  it('mandar sin fecha: le pone una semana de plazo', () => {
+    const r = A.tareaAccion(base(), '3', 'mandar', undefined, ctx());
+    expect(r.updates.pafTareas![2].fecha).toBe('2026-12-13');
+    expect(r.lineas[0]).toContain('13/12');
+    const n = A.tareaNueva(base(), { titulo: 'Algo', mandar: true }, ctx());
+    expect(n.updates.pafTareas!.slice(-1)[0].fecha).toBe('2026-12-13');
+    const cm = A.tareaNueva(base(), { titulo: 'De la CM', mandar: true, responsable: 'cm' }, ctx());
+    expect(cm.updates.pafTareas!.slice(-1)[0].fecha).toBeUndefined();
+  });
+
+  it('reporte: lo publica, prende la sección y deja el WhatsApp', () => {
+    const p = base();
+    p.pafPortal = { ...p.pafPortal!, secciones: { reportes: false } } as Project['pafPortal'];
+    const r = A.reporteNuevo(p, { hicimos: 'Armamos el diagnóstico\notra cosa', viene: 'El mensaje' }, ctx(), 'https://crm/portal');
+    const rep = r.updates.pafReportes![0];
+    expect(rep).toMatchObject({ desde: '2026-11-30', hasta: '2026-12-06', publicado: true });
+    expect(r.updates.pafPortal!.secciones!.reportes).toBe(true);
+    expect(r.whatsapp).toContain('Armamos el diagnóstico');
+    expect(r.whatsapp).not.toContain('otra cosa');
+    expect(() => A.reporteNuevo(p, { hicimos: '' }, ctx())).toThrow('hicimos');
+  });
+
+  it('"Hoy acordamos": la última reunión queda arriba una semana', async () => {
+    const { acuerdoReciente } = await import('../src/portal/logros');
+    const reuniones = [{ fecha: '2026-11-20', acuerdos: 'Venta', proximosPasos: '' }, { fecha: '2026-12-02', acuerdos: 'Asana', proximosPasos: '' }];
+    expect(acuerdoReciente(reuniones, '2026-12-09')?.fecha).toBe('2026-12-02');
+    expect(acuerdoReciente(reuniones, '2026-12-10')).toBeNull();
+  });
 });

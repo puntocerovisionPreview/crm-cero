@@ -30,6 +30,7 @@
  *   acuerdos <ID> "lo acordado" [--sigue ".."] [--fecha F] [--privado]
  *   pausa <ID> [--hasta F]  ·  reanudar <ID>
  *   arranque <ID> F [--correr-cuotas]  ·  cuota <ID> F [--sola]
+ *   reporte <ID> --hicimos ".." [--aprobaste ..] [--falta ..] [--viene ..] [--numeros ..] [--desde F] [--hasta F]
  *   whatsapp <ID>                               mensaje para recordarle lo pendiente (lo manda Juan)
  *   nota <ID> "texto"                           una línea en su historial
  *
@@ -282,6 +283,7 @@ async function acuerdoDe(db: Firestore, p: Project) {
 async function guardar(db: Firestore, p: Project, r: A.Resultado, meetings?: any[]) {
   console.log(`${p.pafClienteId} · ${p.clientName}`);
   r.lineas.forEach((l) => console.log(`- ${l}`));
+  if (r.whatsapp) console.log(`\nMensaje para WhatsApp (lo manda Juan):\n${r.whatsapp}${p.clientPhone ? `\nAbrir: https://wa.me/${whatsappDigits(p.clientPhone)}?text=${encodeURIComponent(r.whatsapp)}` : ''}\n`);
   if (!confirmar) return vistaPrevia();
   const tieneCambios = Object.keys(r.updates).length > 0;
   const updates = tieneCambios ? { ...r.updates, ...(r.nota ? conHistorial(p, r.nota) : {}), updatedAt: new Date().toISOString() } : null;
@@ -407,6 +409,13 @@ async function accesoCmd(db: Firestore) {
   await guardar(db, p, accion === 'nuevo' ? A.accesoNuevo(p, ref, txt('link') || '', { primero: flags.primero === true }, ctxBase()) : accion === 'sacar' ? A.accesoSacar(p, ref) : A.accesoPrimero(p, ref));
 }
 
+async function reporteCmd(db: Firestore) {
+  const [id] = pos;
+  if (!id) usar('reporte <ID> --hicimos ".." [--aprobaste ..] [--falta ..] [--viene ..] [--numeros ..] [--desde AAAA-MM-DD] [--hasta AAAA-MM-DD]');
+  const p = await proyectoPorId(db, id);
+  await guardar(db, p, A.reporteNuevo(p, { hicimos: txt('hicimos') || '', aprobaste: txt('aprobaste'), falta: txt('falta'), viene: txt('viene'), numeros: txt('numeros'), desde: txt('desde'), hasta: txt('hasta') }, ctxBase(), portalUrl()));
+}
+
 async function reunionCmd(db: Firestore) {
   const [id, accion, fecha] = pos;
   if (!id || accion !== 'nueva' || !fecha) usar('reunion <ID> nueva AAAA-MM-DD [--hora HH:MM] [--objetivo ..] [--preparar ..] [--cm] [--horas 1.5]');
@@ -472,7 +481,7 @@ async function notaCmd(db: Firestore) {
 
 const COMANDOS: Record<string, (db: Firestore) => Promise<void>> = {
   hoy: hoyCmd, cliente: clienteCmd, ficha: cliente, tareas: tareasCmd, tarea: tareaCmd, camino: caminoCmd, paso: pasoCmd,
-  pedidos: pedidosCmd, pedido: pedidoCmd, biblioteca: bibliotecaCmd, recurso: recursoCmd, aviso: avisoCmd, bloque: bloqueCmd, accesos: accesosCmd, acceso: accesoCmd,
+  pedidos: pedidosCmd, pedido: pedidoCmd, biblioteca: bibliotecaCmd, recurso: recursoCmd, aviso: avisoCmd, bloque: bloqueCmd, accesos: accesosCmd, acceso: accesoCmd, reporte: reporteCmd,
   reunion: reunionCmd, acuerdos: acuerdosCmd, pausa: pausaCmd, reanudar: reanudarCmd, arranque: arranqueCmd, cuota: cuotaCmd,
   whatsapp: whatsappCmd, nota: notaCmd, entregar, embudo, prospecto, venta, semana,
 };

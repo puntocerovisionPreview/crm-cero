@@ -91,7 +91,7 @@ export const PORTAL_SECCIONES: { id: PortalSeccion; label: string; hint: string;
   { id: 'reunionesAcuerdo', label: 'Reuniones del acuerdo', hint: 'Cuántas van de las acordadas', porDefecto: false },
   { id: 'acuerdos', label: 'Lo que acordamos', hint: 'Resumen de cada reunión', porDefecto: true },
   { id: 'entregas', label: 'Entregas', hint: 'Tus devoluciones, en la misma carta que su tarea', porDefecto: true },
-  { id: 'reportes', label: 'Reportes', hint: 'El reporte del viernes publicado', porDefecto: false },
+  { id: 'reportes', label: 'Reportes', hint: 'El reporte del viernes publicado (se ve solo si publicaste uno)', porDefecto: true },
   { id: 'materiales', label: 'Materiales', hint: 'Dónde subir cada cosa', porDefecto: true },
   { id: 'contenido', label: 'Gestión de contenido', hint: 'Botón a la app de la CM', porDefecto: true },
   { id: 'cicloCM', label: 'Ritmo del contenido', hint: 'Propuesta el jueves, aprobación el lunes 12 h', porDefecto: false },

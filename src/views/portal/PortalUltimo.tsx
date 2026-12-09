@@ -28,8 +28,8 @@ export function LoUltimo({ portal, today, isNew }: { portal: PafPortalDoc; today
   return (
     <section aria-label="Lo último">
       <div className="mb-4">
-        <h2 className="text-lg font-normal tracking-tight text-[var(--text-primary)]">Lo último</h2>
-        <p className="mt-1 text-xs text-[var(--text-tertiary)]">Lo que fuimos haciendo, de lo más nuevo a lo más viejo.</p>
+        <h2 className="text-lg font-normal tracking-tight text-[var(--text-primary)]">Lo que construimos juntos</h2>
+        <p className="mt-1 text-xs text-[var(--text-tertiary)]">Todo lo que hicimos y completaste, de lo más nuevo a lo más viejo.</p>
       </div>
       <ol className="relative">
         <span className="absolute left-[15px] top-4 bottom-4 w-px bg-[var(--border-subtle)]" aria-hidden />

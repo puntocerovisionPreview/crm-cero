@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { conPlazo } from '../portal/fechas';
 import { ArrowDown, ArrowUp, BookOpen, ChevronDown, Plus, Route, CalendarDays, FileText, Star, CalendarPlus, Check, CircleAlert, Copy, ExternalLink, Eye, FolderOpen, Home, ImagePlus, LayoutPanelTop, Link2, ListChecks, Loader2, Megaphone, MessageCircle, NotebookPen, Package, Palette, Radio, Settings2, Smartphone, Target, Trash2, Undo2 } from 'lucide-react';
 import { shrinkLogo } from '../utils/logoImage';
 import { AgendaMeeting, AgendaTask, Project } from '../types';
@@ -824,7 +825,7 @@ function usePafWork(project: Project, meetings: AgendaMeeting[], onUpdateProject
     estudio: project.clientName,
     project,
     channel: suggestedChannel(tasks),
-    enable: (id: string) => update(id, (t) => ({ ...t, estado: 'habilitada', habilitadaEn: new Date().toISOString(), motivo: undefined }), (t) => `Tarea habilitada: ${t.titulo}`),
+    enable: (id: string) => update(id, (t) => conPlazo({ ...t, estado: 'habilitada' as const, habilitadaEn: new Date().toISOString(), motivo: undefined }, new Date().toLocaleDateString('en-CA')), (t) => `Tarea habilitada: ${t.titulo}`),
     hide: (id: string) => update(id, (t) => ({ ...t, estado: 'borrador' })),
     approve: (id: string, canal: string) => update(id, (t) => approveTask(t, canal), (t) => `Tarea completada: ${t.titulo} (confirmada por ${canal})`),
     reopen: (id: string, motivo: string) => update(id, (t) => reopenTask(t, motivo), (t) => `Pidió ajustes en ${t.titulo}: ${motivo}`),
@@ -840,7 +841,7 @@ function usePafWork(project: Project, meetings: AgendaMeeting[], onUpdateProject
     setCarta: (id: string, carta?: string) => update(id, (t) => conCarta(t, carta)),
     /** Una sola prioritaria: su carta va primero en "Ahora" */
     togglePrioritaria: (id: string) => saveTasks(tasks.map((t) => ({ ...t, prioritaria: t.id === id ? !t.prioritaria : false }))),
-    add: (t: Omit<PafTask, 'id' | 'estado'>, visible = false) => saveTasks([...tasks, { ...t, id: newItemId(), estado: visible ? 'habilitada' : 'borrador', ...(visible ? { habilitadaEn: new Date().toISOString() } : {}) }]),
+    add: (t: Omit<PafTask, 'id' | 'estado'>, visible = false) => saveTasks([...tasks, (visible ? conPlazo({ ...t, id: newItemId(), estado: 'habilitada' as const, habilitadaEn: new Date().toISOString() }, new Date().toLocaleDateString('en-CA')) : { ...t, id: newItemId(), estado: 'borrador' as const }) as PafTask]),
     /** Varias de una (plantilla de la etapa): ocultas o ya habilitadas */
     addMany: (list: Omit<PafTask, 'id' | 'estado'>[], enable: boolean) => {
       const now = new Date().toISOString();

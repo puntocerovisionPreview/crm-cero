@@ -75,3 +75,12 @@ export function cambiarArranque(
   if (opts.correrCuotas && opts.agreement && dias !== 0) Object.assign(updates, correrCuotas(opts.agreement, dias));
   return updates;
 }
+
+/** Días de plazo que se le dan al estudio cuando se le manda una tarea sin fecha */
+export const PLAZO_TAREA = 7;
+
+/** Si la tarea es del estudio y no tiene fecha, le pone una a PLAZO_TAREA días (así el semáforo la sigue) */
+export function conPlazo<T extends { fecha?: string; responsable?: string }>(t: T, hoy: string): T {
+  if (t.fecha || (t.responsable && t.responsable !== 'estudio') || !RE.test(hoy.slice(0, 10))) return t;
+  return { ...t, fecha: sumarDias(hoy, PLAZO_TAREA) };
+}

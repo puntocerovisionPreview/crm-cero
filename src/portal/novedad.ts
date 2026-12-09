@@ -7,7 +7,7 @@ import { conHistorial } from './historial';
 export type NovedadTipo = 'novedad' | 'entrega' | 'pedido';
 export const NOVEDAD_TIPO_LABEL: Record<NovedadTipo, string> = { novedad: 'Novedad', entrega: 'Entrega', pedido: 'Pedido al cliente' };
 export const NOVEDAD_TIPO_HINT: Record<NovedadTipo, string> = {
-  novedad: 'Lo lee en “Lo último”.',
+  novedad: 'Lo lee en “Lo que construimos juntos” (Avances).',
   entrega: 'Queda también en sus Entregas, con el link.',
   pedido: 'Le aparece como tarea, con el botón “Terminé”.',
 };
