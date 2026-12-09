@@ -43,3 +43,11 @@ describe('links del alta en la ficha y el portal', () => {
     expect(publicTasks([{ id: 'x', titulo: 'x', estado: 'habilitada', link: alta.excelClienteIdeal } as any])[0].link).toBe(alta.excelClienteIdeal);
   });
 });
+
+describe('Excel corto (09/12)', () => {
+  it('la tarea nueva y la de nombre viejo abren el Excel del alta', () => {
+    const l = { excelClienteIdeal: 'https://docs.google.com/x' } as any;
+    expect(linkDeTarea('Completar el Excel de cliente ideal (versión corta, unos 30 minutos)', l)).toBe(l.excelClienteIdeal);
+    expect(linkDeTarea('Completar el Excel de cliente ideal (las partes que vimos juntos)', l)).toBe(l.excelClienteIdeal);
+  });
+});

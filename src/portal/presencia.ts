@@ -86,7 +86,7 @@ export const PRESENCIA_TEMAS: TemaPlantilla[] = [
     completoCuando: ['Excel explicado y una fila completada juntos', 'Partes acordadas del Excel recibidas', 'Kit revisado con el estudio', 'Cliente ideal, nicho y oferta confirmados (o pendientes visibles)'],
     reunion: { titulo: 'Reunión de cliente ideal, nicho y oferta', objetivo: 'Explicar el Excel y completar una fila juntos', preparar: 'Pensá en 2 o 3 clientes con los que te gustó trabajar', horas: 1.5 },
     tareas: [
-      { titulo: 'Completar el Excel de cliente ideal (las partes que vimos juntos)', paraQue: 'Con tus proyectos y clientes reales definimos a quién conviene hablarle.', detalle: 'Está en tu carpeta, en Para completar. Lo vemos primero en la reunión y completamos una fila juntos. Usá historias reales y dejá vacío lo que no sepas.' },
+      { titulo: 'Completar el Excel de cliente ideal (versión corta, unos 30 minutos)', paraQue: 'Con tus proyectos y clientes reales definimos a quién conviene hablarle.', detalle: 'Está en tu carpeta, en Para completar. Lo vemos primero en la reunión y completamos una fila juntos. Usá historias reales y dejá vacío lo que no sepas.' },
     ],
     entregas: [{ titulo: 'Kit de cliente ideal, nicho y oferta', decision: 'si este foco representa al estudio y qué compromisos puede sostener', canal: 'WhatsApp' }],
   },

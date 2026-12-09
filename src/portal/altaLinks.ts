@@ -36,6 +36,8 @@ const ACCESOS: { key: keyof AltaLinks; nombre: string }[] = [
 const SUBCARPETAS: MaterialKey[] = ['proyectos', 'equipo', 'referencias', 'registro'];
 /** Tareas que abren un archivo del alta: título de la plantilla → link */
 const ABRE: Record<string, keyof AltaLinks> = {
+  'Completar el Excel de cliente ideal (versión corta, unos 30 minutos)': 'excelClienteIdeal',
+  // Nombre anterior (clientes dados de alta antes del 09/12): sigue abriendo su Excel
   'Completar el Excel de cliente ideal (las partes que vimos juntos)': 'excelClienteIdeal',
 };
 
@@ -86,4 +88,5 @@ export const linkDeTarea = (titulo: string, drive?: PafDriveLinks): string | und
 };
 
 // La plantilla tiene que seguir existiendo con ese título (si cambia, el test lo avisa)
-export const _titulosQueAbren = () => Object.keys(ABRE).map((t) => temaPorId('cliente_ideal').tareas.some((x) => x.titulo === t));
+/** Para los tests: cada tarea de la plantilla que abre un archivo tiene su link */
+export const _titulosQueAbren = () => temaPorId('cliente_ideal').tareas.filter((x) => /Excel de cliente ideal/.test(x.titulo)).map((x) => !!ABRE[x.titulo]);

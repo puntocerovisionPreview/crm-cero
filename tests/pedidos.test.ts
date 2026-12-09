@@ -16,7 +16,7 @@ const opts = { ahora: '2026-12-05T10:00:00.000Z', hoy: '2026-12-05', newId: () =
 describe('Lo que le pedís en el paso', () => {
   it('sin nada cargado: el Excel del método y el de competidores, sin mandar; nada interno ni repetido', () => {
     const lista = pedidosDelPaso({}, paso, biblio, '2026-12-05');
-    expect(lista.map((x) => x.titulo)).toEqual(['Completar el Excel de cliente ideal (las partes que vimos juntos)', 'Excel de competidores (opcional)']);
+    expect(lista.map((x) => x.titulo)).toEqual(['Completar el Excel de cliente ideal (versión corta, unos 30 minutos)', 'Excel de competidores (opcional)']);
     expect(lista.every((x) => x.estado === 'sin_mandar')).toBe(true);
   });
 
@@ -43,7 +43,7 @@ describe('Lo que le pedís en el paso', () => {
 
   it('lo que avisó que terminó va primero; lo vencido se marca', () => {
     const tareas = [
-      { id: 'a', titulo: 'Completar el Excel de cliente ideal (las partes que vimos juntos)', tema: 'cliente_ideal', estado: 'habilitada', fecha: '2026-12-01' },
+      { id: 'a', titulo: 'Completar el Excel de cliente ideal (versión corta, unos 30 minutos)', tema: 'cliente_ideal', estado: 'habilitada', fecha: '2026-12-01' },
       { id: 'b', titulo: 'Pasar fotos', estado: 'enviada' },
     ] as PafTask[];
     const lista = pedidosDelPaso({ pafTareas: tareas, pafTemas: { cliente_ideal: { empezado: '2026-12-01' } } }, paso, [], '2026-12-05', true);

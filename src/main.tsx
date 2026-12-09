@@ -22,9 +22,9 @@ window.addEventListener('vite:preloadError', (event) => {
 // El portal del alumno es público: se muestra solo, sin el resto del CRM.
 // Cada uno se descarga por separado: un alumno nunca baja el código del CRM.
 const App = lazy(() => import('./App.tsx'));
-const StudentPortalView = lazy(() => import('./views/StudentPortalView').then((m) => ({ default: m.StudentPortalView })));
 const DocumentPublicView = lazy(() => import('./views/DocumentPublicView'));
-const ClientPanelView = lazy(() => import('./views/ClientPanelView').then((m) => ({ default: m.ClientPanelView })));
+// Portales viejos (/alumno y /panel): obsoletos desde el 09/12, muestran un aviso con el link al portal nuevo
+const LinkViejoView = lazy(() => import('./views/LinkViejoView').then((m) => ({ default: m.LinkViejoView })));
 const PafPortalView = lazy(() => import('./views/PafPortalView').then((m) => ({ default: m.PafPortalView })));
 
 // Red de seguridad para las animaciones entre pantallas: si el navegador no está dibujando
@@ -58,12 +58,10 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={<div className="fixed inset-0 bg-[var(--bg-app)]" />}>
-        {portalMatch ? (
-          <StudentPortalView token={portalMatch[1]} />
+        {portalMatch || panelMatch ? (
+          <LinkViejoView />
         ) : docMatch ? (
           <DocumentPublicView token={docMatch[1]} />
-        ) : panelMatch ? (
-          <ClientPanelView token={panelMatch[1]} />
         ) : pafPortalMatch ? (
           <PafPortalView />
         ) : (

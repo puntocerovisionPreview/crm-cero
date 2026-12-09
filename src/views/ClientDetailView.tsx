@@ -61,9 +61,6 @@ import { ETAPAS, ETAPA_HITOS } from '../portal/presencia';
 import { inicioPrograma, semanaDelPrograma } from '../portal/presenciaAuto';
 import { useVisitas } from '../portal/useVisitas';
 import { ClientAdminStrip } from '../components/ClientAdminStrip';
-import { StudentPortalLinkButton } from '../components/StudentPortalLinkButton';
-import { PafPanelButton } from '../components/PafPanelButton';
-import { ProjectPanelCard } from '../components/ProjectPanelCard';
 import { TimeTrackerSection } from '../components/TimeTrackerSection';
 import { 
   resolveProjectCurrency, 
@@ -932,18 +929,7 @@ export const ClientDetailView: React.FC<Props> = ({
 
         {currentSection !== 'portal' && (
         <main className="min-w-0 space-y-4">
-          {/* Portal anterior por link: solo si este cliente todavía lo tiene */}
-          {currentSection === 'cliente' && project.studentPortalToken && (
-            <div className="rounded-xl border border-zinc-800 p-3 space-y-2">
-              <p className="text-[11px] text-zinc-500">Portal anterior (por link). Sigue funcionando para quien ya lo usa.</p>
-              {isPaf ? (
-                <>
-                  <StudentPortalLinkButton project={project} phone={project.clientPhone} onUpdateProject={onUpdateProject} />
-                  <PafPanelButton project={project} onUpdateProject={onUpdateProject} />
-                </>
-              ) : <ProjectPanelCard project={project} onUpdateProject={onUpdateProject} />}
-            </div>
-          )}
+          {/* El portal anterior por link (/alumno y /panel) quedó obsoleto el 09/12: el estudio usa solo /portal */}
           {/* Universal Timeline de Cuotas con Chips & Barra de Progreso */}
           {currentSection === 'cobros' && (
           <ClientInstallmentTimeline

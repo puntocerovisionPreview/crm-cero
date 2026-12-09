@@ -171,7 +171,7 @@ import {
 import { GoogleCalendarReconnectBanner } from './components/GoogleCalendarSettingsCard';
 import { ClientAlerts, type ClientAlert } from './components/ClientAlerts';
 import { AvisosHealth } from './components/AvisosHealth';
-import { buildStudentPortalSnapshot, portalSnapshotKey, publishStudentPortal, unpublishStudentPortal } from './utils/studentPortal';
+import { unpublishStudentPortal } from './utils/studentPortal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { PomodoroModal } from './components/PomodoroModal';
@@ -1486,23 +1486,8 @@ export default function App() {
     hapticFeedback.success();
   }, [mpAlert]);
 
-  // Portal del alumno (viejo, /alumno): se sigue actualizando para quienes todavía lo usan
-  const publishedPortalKeysRef = useRef<Map<string, string>>(new Map());
-  useEffect(() => {
-    if (!authToken) return;
-    projects.forEach(project => {
-      const token = project.studentPortalToken;
-      if (!token) return;
-      const snapshot = buildStudentPortalSnapshot(project, token, meetings);
-      const key = portalSnapshotKey(snapshot);
-      if (publishedPortalKeysRef.current.get(token) === key) return;
-      publishedPortalKeysRef.current.set(token, key);
-      publishStudentPortal(snapshot).catch(err => {
-        publishedPortalKeysRef.current.delete(token);
-        console.warn('Error publicando portal del alumno:', err);
-      });
-    });
-  }, [authToken, projects, meetings]);
+  // El portal viejo del alumno (/alumno) quedó obsoleto el 09/12: ya no se publica (ahorra escrituras).
+  // El link viejo muestra un aviso con el portal nuevo (ver LinkViejoView).
 
   const handleForceSync = async () => {
     setSyncStatus('syncing');
@@ -2277,7 +2262,6 @@ export default function App() {
     const projectToDelete = projects.find(p => p.id === id);
     if (projectToDelete?.studentPortalToken) {
       // Si se borra el cliente, su link deja de funcionar
-      publishedPortalKeysRef.current.delete(projectToDelete.studentPortalToken);
       unpublishStudentPortal(projectToDelete.studentPortalToken).catch(err => console.warn(err));
     }
     // Su portal nuevo también se despublica: un cliente borrado no puede seguir entrando
