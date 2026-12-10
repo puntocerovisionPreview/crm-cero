@@ -189,7 +189,7 @@ import { Sparkles } from 'lucide-react';
 
 // Views & Sub-pages
 import { AgendaView } from './views/AgendaView';
-import { migrateGoalsToMissions } from './utils/missions';
+import { migrateGoalsToMissions, crearObjetivo, objetivosDeLaSemana } from './utils/missions';
 import { useRouter } from './utils/router';
 
 // Personal Finance Views
@@ -2678,25 +2678,10 @@ export default function App() {
     else if (title.toLowerCase().includes('web')) inferredFrente = 'Webs';
     else if (title.toLowerCase().includes('contenido')) inferredFrente = 'Contenido';
 
+    // Objetivo de un solo campo: sin pasos ni horas inventadas (los mismos de Semana y Escritorio)
     const newGoal: WeeklyMission = {
-      id: `mision-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      title: title.trim(),
+      ...crearObjetivo(title, monday, { frente: inferredFrente }, objetivosDeLaSemana(weeklyGoals, monday).length),
       category,
-      completed: false,
-      weekStart: monday,
-      createdAt: getTodayString(),
-      resultadoEsperado: `Completar: ${title.trim()}`,
-      frente: inferredFrente,
-      tipo: 'mision',
-      presupuestoHoras: 4,
-      pasos: [
-        { id: `p-${Date.now()}-1`, titulo: 'Fase inicial y alcance', hecho: false },
-        { id: `p-${Date.now()}-2`, titulo: 'Ejecución clave', hecho: false },
-        { id: `p-${Date.now()}-3`, titulo: 'Validación y cierre', hecho: false },
-      ],
-      diasPlanificados: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'],
-      estado: 'activa',
-      orden: 0,
     };
 
     setWeeklyGoals(prev => {
@@ -2706,7 +2691,7 @@ export default function App() {
     });
 
     playItemCreated();
-    showToast('Misión semanal agregada');
+    showToast('Objetivo de la semana agregado');
 
     try {
       await saveWeeklyGoalToFirestore(newGoal);
@@ -3728,7 +3713,7 @@ export default function App() {
     }
 
     if (path === '/escritorio') {
-      return <EscritorioView projects={projects} meetings={meetings} incomes={incomes} tasks={tasks} usdRate={effectiveUsdRate} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} />;
+      return <EscritorioView projects={projects} meetings={meetings} incomes={incomes} tasks={tasks} usdRate={effectiveUsdRate} navigate={navigate} showToast={(msg) => showToast(msg)} onUpdateProject={handleUpdateProject} missions={weeklyGoals} onSaveMission={handleSaveWeeklyMission} pagosSinRegistrar={pendingMp.filter(p => p.direction !== 'enviado').length} />;
     }
 
     if (path === '/biblioteca') {
