@@ -252,18 +252,9 @@ export const RouteLine: React.FC<{ stations: Station[]; onStation?: (from: Funne
   );
 };
 
-/** Panel de arriba de Prospección: el día, la semana y la próxima llamada. */
-export const ProspectingPulsePanel: React.FC<{
-  pulse: Pulse;
-  today: string;
-  weekDone: number;
-  goal: number;
-  onStation: (from: FunnelStepId) => void;
-  onCall?: () => void;
-}> = ({ pulse, today, weekDone, goal, onStation, onCall }) => {
-  // Festejo una sola vez: cuando terminás la cola del día
+/** Festejo una sola vez por día: cuando terminás la cola (en Hoy o en cualquier pestaña). */
+export function useDayCelebration(complete: boolean, today: string) {
   const celebrated = useRef(false);
-  const complete = pulse.planned > 0 && pulse.doneToday >= pulse.planned;
   useEffect(() => {
     const key = `cero_pros_festejo_${today}`;
     let already = false;
@@ -282,6 +273,40 @@ export const ProspectingPulsePanel: React.FC<{
       }
     }
   }, [complete, today]);
+}
+
+/** En Hoy: el anillo chico del día y la racha, en una línea (con el festejo al terminar). */
+export const HoyRing: React.FC<{ pulse: Pulse; today: string }> = ({ pulse, today }) => {
+  const complete = pulse.planned > 0 && pulse.doneToday >= pulse.planned;
+  useDayCelebration(complete, today);
+  return (
+    <span className="flex items-center gap-2 shrink-0">
+      <DayRing done={pulse.doneToday} planned={pulse.planned} size={44} />
+      <span className="leading-tight">
+        <span className="block text-[13px] font-semibold text-[var(--text-primary)] tabular-nums">
+          {complete ? 'Día completo' : `${pulse.doneToday} de ${pulse.planned}`}
+        </span>
+        {pulse.streak > 0 && (
+          <span className="block text-[11px] text-[var(--text-tertiary)]">
+            <Flame className="inline w-3 h-3 -mt-0.5" style={{ color: '#FF9500' }} aria-hidden /> {pulse.streak} {pulse.streak === 1 ? 'día' : 'días'} seguidos
+          </span>
+        )}
+      </span>
+    </span>
+  );
+};
+
+/** Panel de arriba de Prospección: el día, la semana y la próxima llamada. */
+export const ProspectingPulsePanel: React.FC<{
+  pulse: Pulse;
+  today: string;
+  weekDone: number;
+  goal: number;
+  onStation: (from: FunnelStepId) => void;
+  onCall?: () => void;
+}> = ({ pulse, today, weekDone, goal, onStation, onCall }) => {
+  const complete = pulse.planned > 0 && pulse.doneToday >= pulse.planned;
+  useDayCelebration(complete, today);
 
   const goalPct = goal > 0 ? Math.min(100, Math.round((weekDone / goal) * 100)) : 0;
   // En el celular, la ruta y la semana se abren a pedido: así "Ahora" queda a la vista

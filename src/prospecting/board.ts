@@ -210,7 +210,7 @@ export function nextMove(
           message: f.message ? msg(p, 'propuesta', settings) : '',
           title: f.waiting ? 'Esperando respuesta a la propuesta' : 'Preguntale por la propuesta',
           choose: [
-            { label: 'Aceptó: es cliente', action: 'won' },
+            { label: 'Es cliente', action: 'won' },
             { label: 'No se dio', action: 'lost', note: 'No aceptó la propuesta' },
           ],
         };

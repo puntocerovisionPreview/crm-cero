@@ -55,7 +55,7 @@ import { COUNTRY_NAMES } from '../prospecting/pool';
 import { friendlyError, generateVideoScript, markDayStarted, useAddMore, usePoolTakeOptions, useRecycle } from '../prospecting/actions';
 import { AddMoreRow, BurstMode, DayStartFlow, LocalTimeBadge, PersonalLineButton } from '../components/ProspectingDayStart';
 import { AwaitingBanner, CallPrep, ConversationLog, ReplyButton } from '../components/ProspectConversation';
-import { ProspectingPulsePanel, usePulse } from '../components/ProspectingVisuals';
+import { HoyRing, ProspectingPulsePanel, usePulse } from '../components/ProspectingVisuals';
 import { ProspectingDailyDesk } from '../components/ProspectingDailyDesk';
 import { ProspectingInbox } from '../components/ProspectingInbox';
 import { ProspectFinder } from '../components/ProspectFinder';
@@ -63,6 +63,7 @@ import { deleteProspect, moveProspect, recordProspectAction, recordWithUndo, sav
 import { BOARD_COLUMNS, BoardColumn, ClosedColumn, moveUpdates } from '../prospecting/board';
 import { ProspectBoard, UndoToast, sendLabel } from '../components/ProspectBoard';
 import { Sheet } from '../components/Sheet';
+import { CallScheduler } from '../components/CallScheduler';
 import { useProspecting } from '../prospecting/useProspecting';
 import { usePool, useWeeklyAutoBatch } from '../prospecting/usePool';
 import { ReservaPanel } from '../components/ReservaPanel';
@@ -75,14 +76,19 @@ import { playTaskDone } from '../utils/sound';
 import { addDays, parseLocalDate, todayLocal } from '../utils/dates';
 import { saveMeetingToFirestore, saveTaskToFirestore } from '../utils/firestoreService';
 import { PrepTask, prepDateFor, prepDayLabel, prepTaskId, suggestedPrepTasks } from '../prospecting/callPrep';
-import { prospectToProject } from '../prospecting/convert';
+import { fichaDeProspecto, ganarCliente } from '../prospecting/ganar';
+import { LABELS } from '../prospecting/labels';
 
 type Tab = 'hoy' | 'embudo' | 'prospectos' | 'reserva' | 'cargar' | 'metricas' | 'mensajes';
 
 interface Props {
   projects: Project[];
-  onAddProject?: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  /** Crea la ficha del cliente (App.handleAddProject: devuelve el id) */
+  onAddProject?: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => unknown;
   initialTab?: Tab;
+  /** /prospeccion?p=<id>: abre la ficha de ese prospecto al entrar */
+  initialProspectId?: string;
+  onNavigate?: (path: string) => void;
 }
 
 // Lo de todos los días a la vista; lo demás, detrás de "Más"
@@ -108,7 +114,7 @@ function shortDate(d?: string): string {
   return `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 }
 
-export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initialTab = 'hoy' }) => {
+export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initialTab = 'hoy', initialProspectId, onNavigate }) => {
   const { prospects, events, eventsLoaded, eventsError, settings, settingsLoaded, today, hour, loadError } = useProspecting();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -145,7 +151,39 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
     markDayStarted(today).catch((err) => console.warn('Inicio del día:', err));
   };
 
+  // "Es cliente" desde cualquier botón: crea la ficha (una sola vez) y marca la etapa
+  const ganar = async (p: Prospect, forzar = false): Promise<boolean> => {
+    hapticFeedback.medium();
+    playTaskDone();
+    const name = p.studio || p.name;
+    try {
+      const r = await ganarCliente(p, {
+        projects,
+        today,
+        forzar,
+        addProject: onAddProject,
+        registrar: (pp) => recordProspectAction(pp, 'won', today, settings),
+        vincular: (id, projectId) => updateProspect(id, { convertedProjectId: projectId }),
+      });
+      if (r.ocupado) return true;
+      setActError(null);
+      const verFicha = r.projectId && onNavigate ? () => onNavigate(`/clientes/${r.projectId}`) : undefined;
+      setUndo({
+        text: r.creada || !onAddProject ? `¡${name} es cliente!${r.creada ? ' Ya está en Clientes.' : ''}` : `¡${name} es cliente! (ya tenía su ficha)`,
+        ...(verFicha ? { run: async () => verFicha(), label: 'Ver ficha' } : {}),
+      });
+      return true;
+    } catch (err) {
+      setActError(`No se guardó lo de ${name}: ${friendlyError(err)}`);
+      return false;
+    }
+  };
+
   const act = async (p: Prospect, action: ProspectAction, note?: string) => {
+    if (action === 'won') {
+      if (!(await ganar(p))) throw new Error('No se guardó');
+      return;
+    }
     hapticFeedback.medium();
     if (!['no_reply', 'lost', 'do_not_contact', 'snooze'].includes(action)) playTaskDone();
     try {
@@ -159,11 +197,22 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
   const actSafe = (p: Prospect, action: ProspectAction, note?: string) => act(p, action, note).catch(() => undefined);
 
   // El operador confirma el envío al volver del chat; se ofrece Deshacer.
-  const [undo, setUndo] = useState<{ text: string; run: () => Promise<void> } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; run?: () => Promise<void>; label?: string } | null>(null);
   const [callFor, setCallFor] = useState<Prospect | null>(null);
   const [detailFor, setDetailFor] = useState<Prospect | null>(null);
+  // /prospeccion?p=<id> (por ejemplo, desde Oportunidades): abre su ficha cuando cargan los prospectos
+  const openedFromUrl = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialProspectId || !prospects || openedFromUrl.current === initialProspectId) return;
+    const found = prospects.find((x) => x.id === initialProspectId);
+    if (found) {
+      openedFromUrl.current = initialProspectId;
+      setDetailFor(found);
+    }
+  }, [initialProspectId, prospects]);
   const sendLocks = useRef(new Set<string>());
   const send = async (p: Prospect, action: ProspectAction, note?: string) => {
+    if (action === 'won') return ganar(p);
     if (sendLocks.current.has(p.id)) return false;
     sendLocks.current.add(p.id);
     hapticFeedback.medium();
@@ -181,8 +230,12 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
     } finally { sendLocks.current.delete(p.id); }
   };
   const moveTo = async (p: Prospect, to: BoardColumn | ClosedColumn) => {
+    if (to === 'cliente') {
+      await ganar(p);
+      return;
+    }
     const updates = moveUpdates(p, to, today, settings);
-    const label = BOARD_COLUMNS.find((c) => c.id === to)?.label || (to === 'cliente' ? 'Cliente' : 'Perdido');
+    const label = BOARD_COLUMNS.find((c) => c.id === to)?.label || 'Perdido';
     // Lo que tenía antes, para poder deshacer
     const before = Object.fromEntries((Object.keys(updates) as (keyof Prospect)[]).map((k) => [k, p[k]])) as Partial<Prospect>;
     try {
@@ -207,7 +260,8 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
   return (
     <div className={`space-y-4 pb-24 ${tab === 'embudo' ? 'max-w-none' : 'max-w-4xl'}`}>
       <header className="space-y-3">
-        <h1 className="text-2xl font-bold text-[var(--text-primary)]">Prospección</h1>
+        {/* En el celular la barra de arriba ya dice "Prospección" */}
+        <h1 className="hidden md:block text-2xl font-bold text-[var(--text-primary)]">Prospección</h1>
         {prospects !== null && tab !== 'hoy' && (
           <ProspectingPulsePanel
             pulse={pulse}
@@ -218,7 +272,7 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
               setFunnelFrom(from);
               setTab('embudo');
             }}
-            onCall={() => setTab('hoy')}
+            onCall={() => (pulse.nextCall ? setDetailFor(pulse.nextCall) : setTab('hoy'))}
           />
         )}
       </header>
@@ -288,7 +342,7 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
       )}
 
       {prospects !== null && tab === 'hoy' && (
-        <ProspectingDailyDesk prospects={list} events={events} today={today} pendingCount={queue.items.length} overflow={queue.overflow} loading={!eventsLoaded} error={eventsError} onAct={act} onDetail={setDetailFor}>
+        <ProspectingDailyDesk prospects={list} events={events} today={today} pendingCount={queue.items.length} overflow={queue.overflow} loading={!eventsLoaded} error={eventsError} onAct={act} onDetail={setDetailFor} summary={<HoyRing pulse={pulse} today={today} />}>
         <ProspectingInbox
           queue={queue.items}
           // Hoy y días anteriores se revisan en listas distintas.
@@ -327,7 +381,14 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
           initialColumn={stepToColumn(funnelFrom)}
         />
       )}
-      {undo && <UndoToast text={undo.text} onUndo={() => { undo.run().catch(() => undefined); setUndo(null); }} onDone={() => setUndo(null)} />}
+      {undo && (
+        <UndoToast
+          text={undo.text}
+          actionLabel={undo.label}
+          onUndo={undo.run ? () => { undo.run!().catch(() => undefined); setUndo(null); } : undefined}
+          onDone={() => setUndo(null)}
+        />
+      )}
       {callFor && (
         <Sheet onClose={() => setCallFor(null)} label={`Llamada con ${callFor.studio || callFor.name}`}>
           <div className="p-4">
@@ -360,7 +421,7 @@ export const ProspectingView: React.FC<Props> = ({ projects, onAddProject, initi
         );
       })()}
       {prospects !== null && tab === 'prospectos' && (
-        <ProspectList prospects={list} today={today} settings={settings} onAct={actSafe} onAddProject={onAddProject} />
+        <ProspectList prospects={list} today={today} settings={settings} onAct={actSafe} onAddProject={onAddProject} projects={projects} onCrearFicha={(p) => { ganar(p, true).catch(() => undefined); }} />
       )}
       {prospects !== null && tab === 'cargar' && (
         <ImportPanel prospects={list} projects={projects} today={today} settings={settings} onDone={() => setTab('hoy')} />
@@ -580,13 +641,13 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
 
         {item.kind === 'primer' && (
           <button type="button" className={`${btnPrimary} py-1.5 text-xs`} onClick={() => onAct(p, 'first_contact')}>
-            <Check className="w-3.5 h-3.5" /> Mensaje enviado
+            <Check className="w-3.5 h-3.5" /> {LABELS.enviado}
           </button>
         )}
         {(item.kind === 'seguimiento' || item.kind === 'propuesta') && <ReplyButton prospect={p} onAct={onAct} />}
         {item.kind === 'llamada_hoy' && (
           <button type="button" className={`${p.callTime ? btnGhost : btnPrimary} py-1.5 text-xs`} onClick={() => setCallPicker(true)}>
-            <Phone className="w-3.5 h-3.5" /> {p.callTime ? 'Cambiar horario' : 'Ponerle hora'}
+            <Phone className="w-3.5 h-3.5" /> {p.callTime ? 'Cambiar horario' : LABELS.llamada}
           </button>
         )}
         {offScript && (
@@ -601,12 +662,12 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
             )}
             {(p.stage === 'video_enviado' || p.stage === 'auditoria_enviada' || p.stage === 'contactado') && (
               <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => setCallPicker(true)}>
-                <Phone className="w-3.5 h-3.5" /> Agendamos llamada
+                <Phone className="w-3.5 h-3.5" /> {LABELS.llamada}
               </button>
             )}
             {p.stage === 'llamada' && (
               <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'won')}>
-                Aceptó: es cliente
+                {LABELS.cliente}
               </button>
             )}
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'lost', 'No le interesa')}>
@@ -651,7 +712,7 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
             )}
             {step === 'empatia' && (
               <button type="button" className={`${btnPrimary} py-1.5 text-xs`} onClick={() => onAct(p, 'conv_empathy_sent')}>
-                <Check className="w-3.5 h-3.5" /> Mensaje enviado
+                <Check className="w-3.5 h-3.5" /> {LABELS.enviado}
               </button>
             )}
             {step === 'esperando_acuerdo' && (
@@ -670,7 +731,7 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
               </button>
             )}
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => setCallPicker(true)}>
-              <Phone className="w-3.5 h-3.5" /> Agendamos llamada
+              <Phone className="w-3.5 h-3.5" /> {LABELS.llamada}
             </button>
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'lost', 'No le interesa')}>
               No le interesa
@@ -687,7 +748,7 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
         )}
         {item.kind === 'seguimiento' && p.stage === 'video_enviado' && (
           <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => setCallPicker(true)}>
-            <Phone className="w-3.5 h-3.5" /> Agendó la llamada
+            <Phone className="w-3.5 h-3.5" /> {LABELS.llamada}
           </button>
         )}
         {item.kind === 'llamada' && (
@@ -696,7 +757,7 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
               Le mandé la propuesta
             </button>
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'won')}>
-              Cerrado: es cliente
+              {LABELS.cliente}
             </button>
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => setCallPicker(true)}>
               Todavía no fue: cambiar fecha
@@ -712,7 +773,7 @@ const QueueCard: React.FC<{ item: QueueItem; settings: ProspectingSettings; onAc
               <Check className="w-3.5 h-3.5" /> Seguimiento enviado
             </button>
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'won')}>
-              Aceptó: es cliente
+              {LABELS.cliente}
             </button>
             <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => setLostPicker(true)}>
               No se dio
@@ -735,7 +796,10 @@ const ProspectList: React.FC<{
   settings: ProspectingSettings;
   onAct: (p: Prospect, a: ProspectAction, n?: string) => void;
   onAddProject?: Props['onAddProject'];
-}> = ({ prospects, today, settings, onAct, onAddProject }) => {
+  projects?: Project[];
+  /** Crear la ficha de un prospecto que quedó como cliente sin ficha (de antes del arreglo) */
+  onCrearFicha?: (p: Prospect) => void;
+}> = ({ prospects, today, settings, onAct, onAddProject, projects = [], onCrearFicha }) => {
   const [filter, setFilter] = useState<'activos' | ProspectStage>('activos');
   const [turnFilter, setTurnFilter] = useState<Turn | 'todos'>('todos');
   const [callFor, setCallFor] = useState<string | null>(null);
@@ -755,9 +819,8 @@ const ProspectList: React.FC<{
     .filter((p) => !q.trim() || `${p.name} ${p.studio || ''} ${p.city || ''}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage) || Number(isHot(b)) - Number(isHot(a)) || a.name.localeCompare(b.name));
 
+  // Crea la ficha y marca la etapa (mismo camino que todos los "Es cliente")
   const convert = async (p: Prospect) => {
-    if (!onAddProject) return;
-    onAddProject(prospectToProject(p, today));
     await onAct(p, 'won');
   };
 
@@ -902,7 +965,7 @@ const ProspectList: React.FC<{
                         </button>
                         {onAddProject && (
                           <button type="button" className={`${btnPrimary} py-1.5 text-xs`} onClick={() => convert(p)}>
-                            Pasar a cliente
+                            {LABELS.cliente}
                           </button>
                         )}
                         <button type="button" className={`${btnGhost} py-1.5 text-xs`} onClick={() => onAct(p, 'lost', 'Descartado a mano')}>
@@ -910,9 +973,14 @@ const ProspectList: React.FC<{
                         </button>
                       </>
                     )}
+                    {p.stage === 'cliente' && onAddProject && onCrearFicha && !fichaDeProspecto(p, projects) && !p.convertedProjectId && (
+                      <button type="button" className={`${btnPrimary} py-1.5 text-xs`} onClick={() => onCrearFicha(p)} title="Quedó como cliente pero no tiene ficha en Clientes">
+                        Crear su ficha de cliente
+                      </button>
+                    )}
                     {!p.doNotContact && (
                       <button type="button" className={`${btnGhost} py-1.5 text-xs text-red-400`} onClick={() => onAct(p, 'do_not_contact')} title="No vuelve a aparecer, ni en futuras cargas de la reserva">
-                        <Ban className="w-3.5 h-3.5" /> No contactar más
+                        <Ban className="w-3.5 h-3.5" /> {LABELS.noContactar}
                       </button>
                     )}
                     {p.stage === 'descartado' && (
@@ -1472,100 +1540,6 @@ const BreakdownCard: React.FC<{ title: string; rows: { key: string; contacted: n
   );
 };
 
-/**
- * Agendar la llamada: día, hora y duración. Además de cambiar la etapa, la crea en tu
- * agenda (y en Google Calendar si está conectado) con recordatorio 15 minutos antes.
- * Si la reprogramás, se actualiza la misma reunión.
- */
-const CallScheduler: React.FC<{ prospect: Prospect; onAct: (p: Prospect, a: ProspectAction, n?: string) => unknown; onClose: () => void }> = ({ prospect: p, onAct, onClose }) => {
-  const today = todayLocal();
-  const [date, setDate] = useState(p.callDate && p.callDate >= today ? p.callDate : addDays(today, 1));
-  const [time, setTime] = useState(p.callTime || '11:00');
-  const [minutes, setMinutes] = useState(30);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  // Preparación: tareas para el día anterior (o hoy, si la llamada es mañana u hoy)
-  const [prep, setPrep] = useState<PrepTask[]>(() => suggestedPrepTasks(p));
-  const [extra, setExtra] = useState('');
-  const prepDate = date ? prepDateFor(date, today) : today;
-
-  const save = async () => {
-    if (!date || !time) return setErr('Elegí el día y la hora.');
-    setBusy(true);
-    setErr(null);
-    try {
-      await saveMeetingToFirestore(callMeetingFor(p, date, time, minutes, today) as any);
-      const chosen = [...prep.filter((t) => t.on), ...(extra.trim() ? [{ key: 'propia', title: extra.trim(), on: true }] : [])];
-      await Promise.all(
-        chosen.map((t) =>
-          saveTaskToFirestore({
-            id: prepTaskId(p.id, t.key),
-            title: t.title,
-            date: prepDate,
-            completed: false,
-            createdAt: today,
-            priority: 'alta',
-            projectName: p.studio || p.name,
-            notes: `Para la llamada del ${date.slice(8, 10)}/${date.slice(5, 7)} a las ${time}.`,
-          } as any)
-        )
-      );
-      await onAct(p, 'call', `${date} ${time}`);
-      onClose();
-    } catch (e) {
-      setErr(`No se pudo agendar: ${friendlyError(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="space-y-2 p-3 rounded-[var(--radius-control)] bg-[var(--bg-app)] border border-[var(--border-subtle)]">
-      <p className="text-xs font-semibold text-[var(--text-primary)]">¿Cuándo es la llamada con {p.studio || p.name}? (hora de Argentina)</p>
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} className={`${input} w-auto text-xs py-1.5`} aria-label="Día de la llamada" />
-        <input type="time" value={time} step={900} onChange={(e) => setTime(e.target.value)} className={`${input} w-auto text-xs py-1.5`} aria-label="Hora de la llamada" />
-        <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className={`${input} w-auto text-xs py-1.5`} aria-label="Duración">
-          {[20, 30, 45, 60].map((m) => (
-            <option key={m} value={m}>
-              {m} min
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="space-y-1.5 pt-1">
-        <p className="text-xs font-semibold text-[var(--text-primary)]">Para prepararla, ¿qué agendo para {prepDayLabel(prepDate, today)}?</p>
-        <ul className="space-y-1">
-          {prep.map((t, i) => (
-            <li key={t.key}>
-              <label className="flex items-start gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={t.on}
-                  onChange={(e) => setPrep((arr) => arr.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))}
-                  className="mt-0.5 w-4 h-4 accent-[var(--accent)] shrink-0"
-                />
-                <span className={t.on ? 'text-[var(--text-primary)]' : ''}>{t.title}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Otra tarea (opcional)" aria-label="Otra tarea de preparación" className={`${input} text-xs py-1.5`} />
-      </div>
-      {err && <p className="text-xs text-red-400">{err}</p>}
-      <div className="flex gap-1.5">
-        <button type="button" disabled={busy} className={`${btnPrimary} py-1.5 text-xs`} onClick={save}>
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Agendar llamada
-          {prep.some((t) => t.on) || extra.trim() ? ` y ${prep.filter((t) => t.on).length + (extra.trim() ? 1 : 0)} tareas` : ''}
-        </button>
-        <button type="button" disabled={busy} className={`${btnGhost} py-1.5 text-xs`} onClick={onClose}>
-          Cancelar
-        </button>
-      </div>
-      <p className="text-[11px] text-[var(--text-tertiary)]">La llamada queda en tu Agenda con aviso 1 hora antes (y en Google Calendar si está conectado). Las tareas aparecen en Hoy ese día.</p>
-    </div>
-  );
-};
 
 /** Conectar Calendly: las reservas entran solas a la Agenda y pasan al prospecto a "Llamada". */
 const CalendlyConnect: React.FC<{ onUseLink: (url: string) => void }> = ({ onUseLink }) => {

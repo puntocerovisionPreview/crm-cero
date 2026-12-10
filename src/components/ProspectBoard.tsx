@@ -9,10 +9,11 @@ import { updateProspect } from '../prospecting/store';
 import { ReplyButton } from './ProspectConversation';
 import { PersonalLineButton } from './ProspectingDayStart';
 import { MasAdelanteButton } from './MasAdelante';
+import { LABELS } from '../prospecting/labels';
 
 /**
  * LA TARJETA DE UN PROSPECTO (igual en Hoy y en el tablero)
- * Abrir el chat no registra envíos. El operador confirma "Ya envié el mensaje" al volver.
+ * Abrir el chat no registra envíos. El operador confirma "Ya lo mandé" al volver (y al volver a la app se le pregunta).
  */
 
 export type Send = (p: Prospect, action: ProspectAction, note?: string, label?: string) => unknown;
@@ -66,6 +67,42 @@ export const ProspectCard: React.FC<{
   const [video, setVideo] = useState(p.videoUrl || '');
   const name = p.studio || p.name;
   const ig = normalizeInstagram(p.instagram);
+  // Abriste el chat: "Ya lo mandé" pasa a ser el botón principal y, al volver a la app, te pregunta.
+  // No se registra nada solo: siempre confirmás vos.
+  const [opened, setOpened] = useState(false);
+  const [askBack, setAskBack] = useState(false);
+  const left = useRef(false);
+  const markOpened = () => {
+    if (!move.send) return;
+    setOpened(true);
+    setAskBack(false);
+    left.current = true; // se va al chat: al volver, pregunta
+  };
+  useEffect(() => {
+    if (!opened) return;
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') left.current = true;
+    };
+    const onBlur = () => {
+      left.current = true;
+    };
+    const onBack = () => {
+      if (document.visibilityState === 'visible' && left.current) {
+        left.current = false;
+        setAskBack(true);
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onBack);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onBack);
+    };
+  }, [opened]);
 
   const pick = async (action: ProspectAction, note?: string) => {
     if (action === 'call') return onCall(p);
@@ -88,10 +125,11 @@ export const ProspectCard: React.FC<{
         href={formatWhatsAppUrl(p.whatsapp, move.message || undefined)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${btn} ${big ? 'h-12 text-[15px] px-5 w-full sm:w-auto' : 'h-9 text-[13px] px-3'} text-white`}
-        style={{ backgroundColor: TINT }}
+        onClick={markOpened}
+        className={opened ? `${ghostBase} ${big ? 'h-12' : 'h-9'}` : `${btn} ${big ? 'h-12 text-[15px] px-5 w-full sm:w-auto' : 'h-9 text-[13px] px-3'} text-white`}
+        style={opened ? undefined : { backgroundColor: TINT }}
       >
-        <MessageCircle className={big ? 'w-5 h-5' : 'w-4 h-4'} /> Abrir WhatsApp
+        <MessageCircle className={big && !opened ? 'w-5 h-5' : 'w-4 h-4'} /> {opened ? 'Abrir de nuevo' : 'Abrir WhatsApp'}
       </a>
     ) : (
       <button
@@ -99,9 +137,10 @@ export const ProspectCard: React.FC<{
         onClick={() => {
           copyMessage();
           if (ig) window.open(`https://instagram.com/${ig}`, '_blank', 'noopener');
+          if (ig) markOpened();
         }}
-        className={`${btn} ${big ? 'h-12 text-[15px] px-5' : 'h-9 text-[13px] px-3'} text-white`}
-        style={{ backgroundColor: TINT }}
+        className={opened ? `${ghostBase} ${big ? 'h-12' : 'h-9'}` : `${btn} ${big ? 'h-12 text-[15px] px-5' : 'h-9 text-[13px] px-3'} text-white`}
+        style={opened ? undefined : { backgroundColor: TINT }}
       >
         <ClipboardCopy className="w-4 h-4" /> {ig ? 'Copiar y abrir Instagram' : 'Copiar mensaje'}
       </button>
@@ -145,7 +184,7 @@ export const ProspectCard: React.FC<{
                   </button>
                 ))}
                 <button type="button" className="w-full text-left px-3 py-1.5 rounded-[8px] hover:bg-[var(--bg-surface-muted)]" onClick={() => { setMenu(false); onMove(p, 'cliente'); }}>
-                  Cliente
+                  {LABELS.cliente} (crea su ficha)
                 </button>
                 <div className="my-1 border-t border-[var(--border-subtle)]" />
                 {!['cliente', 'descartado'].includes(p.stage) && (
@@ -194,10 +233,29 @@ export const ProspectCard: React.FC<{
         </div>
       )}
 
+      {askBack && move.send && (
+        <div role="status" className="rounded-[12px] p-3 space-y-2 border" style={{ borderColor: `${TINT}66`, backgroundColor: `${TINT}14` }}>
+          <p className="text-[14px] font-semibold text-[var(--text-primary)]">¿Le mandaste el mensaje a {name}?</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => { setAskBack(false); pick(move.send!); }} className={`${btn} h-10 px-4 text-[14px] text-white`} style={{ backgroundColor: TINT }}>
+              <Check className="w-4 h-4" /> Sí
+            </button>
+            <button type="button" onClick={() => setAskBack(false)} className={`${ghostBase} h-10`}>
+              Todavía no
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className={`flex flex-wrap items-center gap-2 ${big ? 'pt-1' : ''}`}>
+        {opened && move.send && (
+          <button type="button" disabled={busy} onClick={() => pick(move.send!)} className={`${btn} ${big ? 'h-12 text-[15px] px-5 w-full sm:w-auto' : 'h-9 text-[13px] px-3'} text-white`} style={{ backgroundColor: TINT }}>
+            <Check className="w-4 h-4" /> {busy ? 'Guardando…' : LABELS.enviado}
+          </button>
+        )}
         {primary}
-        {move.send && <button type="button" disabled={busy} onClick={() => pick(move.send!)} className={`${ghostBase} ${big ? 'h-12' : 'h-9'}`}>
-          <Check className="w-4 h-4" /> {busy ? 'Guardando…' : 'Ya envié el mensaje'}
+        {!opened && move.send && <button type="button" disabled={busy} onClick={() => pick(move.send!)} className={`${ghostBase} ${big ? 'h-12' : 'h-9'}`} title="Abrir el chat no registra el envío: tocá acá cuando lo mandaste">
+          <Check className="w-4 h-4" /> {busy ? 'Guardando…' : LABELS.enviado}
         </button>}
         {!primary && chatUrl && (
           <a href={chatUrl} target="_blank" rel="noopener noreferrer" className={ghost} title={`Abrir el chat con ${name} para ver si contestó`}>
@@ -207,7 +265,7 @@ export const ProspectCard: React.FC<{
         {saveError && <p role="alert" className="text-xs text-red-400">{saveError}</p>}
         {move.need === 'call_time' && (
           <button type="button" onClick={() => onCall(p)} className={`${btn} ${big ? 'h-12 text-[15px] px-5' : 'h-9 text-[13px] px-3'} text-white`} style={{ backgroundColor: '#0A84FF' }}>
-            <Phone className="w-4 h-4" /> Ponerle día y hora
+            <Phone className="w-4 h-4" /> {LABELS.llamada}
           </button>
         )}
         {move.choose?.map((c) => (
@@ -215,7 +273,7 @@ export const ProspectCard: React.FC<{
             {c.label}
           </button>
         ))}
-        {move.canReply && <ReplyButton prospect={p} onAct={(pp, a, n) => onSend(pp, a, n)} label="Respondió" />}
+        {move.canReply && <ReplyButton prospect={p} onAct={(pp, a, n) => onSend(pp, a, n)} label={LABELS.respondio} />}
         {!big && move.message && (
           <button type="button" onClick={() => setShowMsg((v) => !v)} className="text-[12px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] flex items-center gap-0.5 cursor-pointer">
             {showMsg ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />} {showMsg ? 'Ocultar' : 'Ver'} mensaje
@@ -397,18 +455,23 @@ export const ProspectBoard: React.FC<{
 };
 
 /** "Marcado: …  Deshacer" durante unos segundos. */
-export const UndoToast: React.FC<{ text: string; onUndo: () => void; onDone: () => void }> = ({ text, onUndo, onDone }) => {
+export const UndoToast: React.FC<{ text: string; onUndo?: () => void; onDone: () => void; actionLabel?: string }> = ({ text, onUndo, onDone, actionLabel }) => {
+  // El contador no se reinicia con cada actualización de la pantalla: depende solo del texto
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   useEffect(() => {
-    const t = setTimeout(onDone, 6000);
+    const t = setTimeout(() => doneRef.current(), 6000);
     return () => clearTimeout(t);
-  }, [text, onDone]);
+  }, [text]);
   return (
     <div role="status" className="fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[60] flex items-center gap-3 pl-4 pr-2 py-2 rounded-full bg-[var(--text-primary)] text-[var(--bg-app)] shadow-[var(--shadow-float)] max-w-[92vw]">
       <Check className="w-4 h-4 shrink-0" />
-      <span className="text-[13px] truncate">{text}</span>
-      <button type="button" onClick={onUndo} className="h-8 px-3 rounded-full text-[13px] font-semibold flex items-center gap-1 cursor-pointer" style={{ backgroundColor: 'rgba(127,127,127,.25)' }}>
-        <Undo2 className="w-3.5 h-3.5" /> Deshacer
-      </button>
+      <span className={`text-[13px] truncate ${onUndo ? '' : 'pr-2'}`}>{text}</span>
+      {onUndo && (
+        <button type="button" onClick={onUndo} className="h-8 px-3 rounded-full text-[13px] font-semibold flex items-center gap-1 cursor-pointer shrink-0" style={{ backgroundColor: 'rgba(127,127,127,.25)' }}>
+          {actionLabel ? actionLabel : <><Undo2 className="w-3.5 h-3.5" /> Deshacer</>}
+        </button>
+      )}
     </div>
   );
 };

@@ -389,6 +389,7 @@ export interface Project {
   websiteUrl?: string; // Sitio web oficial o URL de staging / desarrollo
   isLead?: boolean; // True si es un posible proyecto / prospecto en negociación
   wonAt?: string; // YYYY-MM-DD: el día que un "posible" pasó a cliente (cuenta como cierre de ese mes)
+  prospectId?: string; // de qué prospecto salió (para no crear la ficha dos veces)
   ventaChecks?: Record<string, boolean>; // checklist del paso a paso de venta mientras es "posible"
   carpetaUrl?: string; // link de Drive de su carpeta de oportunidad
   estimatedPrice?: number; // Valor de precio / presupuesto cotizado

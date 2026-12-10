@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronRight, Moon, Phone, Zap } from 'lucide-react';
 import { Prospect, ProspectingSettings } from '../types';
-import { ProspectAction, QueueItem } from '../prospecting/core';
+import { ProspectAction, QueueItem, joinToAnswer } from '../prospecting/core';
+import { LABELS } from '../prospecting/labels';
 import { BoardColumn, ClosedColumn, nextMove } from '../prospecting/board';
 import { Sheet } from './Sheet';
 import { ProspectCard, Send } from './ProspectBoard';
@@ -71,7 +72,7 @@ const AnswerOneByOne: React.FC<{ people: Prospect[]; today: string; onAct: Act; 
             <p className="text-[17px] text-[var(--text-primary)]">¿Te respondió?</p>
             <div className="grid gap-2">
               <button type="button" disabled={busy} onClick={() => run('they_replied')} className={`${btnBase} h-12 text-[15px] text-white`} style={{ backgroundColor: TINT }}>
-                Sí, me respondió
+                {LABELS.respondio}
               </button>
               <button type="button" disabled={busy} onClick={() => run('no_reply')} className={bigPrimary}>
                 No respondió
@@ -113,7 +114,7 @@ export const ProspectingInbox: React.FC<{
   const [later, setLater] = useState<string[]>([]);
   const [lane, setLane] = useState<Lane | null>(null);
   const [answering, setAnswering] = useState(false);
-  const [reviewPrevious, setReviewPrevious] = useState(false);
+  const toAnswer = useMemo(() => joinToAnswer(previousPending, toClose), [previousPending, toClose]);
 
   // Cada uno de hoy con lo que hay que hacer, en el orden de prioridad de la cola
   const items = useMemo(
@@ -137,22 +138,25 @@ export const ProspectingInbox: React.FC<{
 
   return (
     <div className="space-y-4">
-      {previousPending.length > 0 && <button type="button" onClick={() => setReviewPrevious(true)} className="card-swiss w-full p-3 text-left text-sm text-[var(--text-secondary)]">
-        Días anteriores: {previousPending.length} contactos sin revisar · Revisar aparte
-      </button>}
-      {reviewPrevious && <AnswerOneByOne people={previousPending} today={today} onAct={onSend} onClose={() => setReviewPrevious(false)} />}
-      {toClose.length > 0 && (
+      {/* Un solo lugar para anotar respuestas: los de hoy y los de días anteriores, del más viejo al más nuevo */}
+      {toAnswer.length > 0 && (
         <button
           type="button"
           onClick={() => setAnswering(true)}
-          className={`card-swiss w-full p-4 flex items-center gap-3 text-left cursor-pointer ${isEvening ? 'border-[#5856D6]/60' : ''}`}
+          className={`card-swiss w-full p-3.5 flex items-center gap-3 text-left cursor-pointer ${isEvening ? 'border-[#5856D6]/60' : ''}`}
         >
-          <span className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white" style={{ backgroundColor: '#5856D6' }}>
-            <Moon className="w-5 h-5" />
+          <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white" style={{ backgroundColor: '#5856D6' }}>
+            <Moon className="w-[18px] h-[18px]" />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-semibold text-[var(--text-primary)]">Mensajes de hoy: {toClose.length} sin revisar</span>
-            <span className="block text-[13px] text-[var(--text-secondary)]">Te pregunto de a uno, un toque por persona.</span>
+            <span className="block text-[15px] font-semibold text-[var(--text-primary)]">Anotar quién respondió ({toAnswer.length})</span>
+            <span className="block text-[13px] text-[var(--text-secondary)] truncate">
+              {previousPending.length > 0 && toClose.length > 0
+                ? `${toClose.length} de hoy y ${previousPending.length} de días anteriores · de a uno`
+                : previousPending.length > 0
+                  ? 'De días anteriores · te pregunto de a uno'
+                  : 'Te pregunto de a uno, un toque por persona.'}
+            </span>
           </span>
           <ChevronRight className="w-5 h-5 text-[var(--text-tertiary)]" />
         </button>
@@ -249,7 +253,7 @@ export const ProspectingInbox: React.FC<{
 
       {footer}
 
-      {answering && <AnswerOneByOne people={toClose} today={today} onAct={onSend} onClose={() => setAnswering(false)} />}
+      {answering && <AnswerOneByOne people={toAnswer} today={today} onAct={onSend} onClose={() => setAnswering(false)} />}
     </div>
   );
 };

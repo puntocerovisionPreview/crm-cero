@@ -396,7 +396,7 @@ export const BurstMode: React.FC<{
           className={`${btnPrimary} w-full py-3.5 text-base`}
           onClick={() => done(item.kind === 'primer' ? 'first_contact' : 'follow_up')}
         >
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Enviado — siguiente
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Ya lo mandé — siguiente
         </button>
         <div className="grid grid-cols-3 gap-2">
           <button type="button" disabled={busy} className={`${btnGhost} py-2 text-xs`} onClick={next}>

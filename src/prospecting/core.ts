@@ -688,6 +688,17 @@ export function pendingDayClose(prospects: Prospect[], today: string): Prospect[
   );
 }
 
+/**
+ * "Anotar quién respondió": los de días anteriores y los de hoy en una sola lista,
+ * sin repetidos y del más viejo al más nuevo.
+ */
+export function joinToAnswer(previous: Prospect[], todays: Prospect[]): Prospect[] {
+  const seen = new Set<string>();
+  return [...previous, ...todays]
+    .filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)))
+    .sort((a, b) => (a.lastContactAt || '').localeCompare(b.lastContactAt || ''));
+}
+
 // ---------------- MENSAJES ----------------
 
 export function auditLinkFor(p: Prospect): string {

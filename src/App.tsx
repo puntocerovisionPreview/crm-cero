@@ -3694,7 +3694,7 @@ export default function App() {
     }
 
     if (path === '/prospeccion') {
-      return <ProspectingView projects={projects} onAddProject={handleAddProject} />;
+      return <ProspectingView projects={projects} onAddProject={handleAddProject} initialProspectId={currentRoute.query?.p} onNavigate={navigate} />;
     }
 
     if (path === '/contenido') {

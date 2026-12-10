@@ -3,18 +3,35 @@ import { Check, ChevronLeft, ChevronRight, MessageCircle, Search } from 'lucide-
 import type { Prospect, ProspectEvent } from '../types';
 import { buildDayLog, EVENT_LABELS } from '../prospecting/dayLog';
 import { ACTION_LOG, STAGE_LABELS, type ProspectAction } from '../prospecting/core';
-import { addDays, parseLocalDate } from '../utils/dates';
+import { addDays } from '../utils/dates';
+import { LABELS } from '../prospecting/labels';
 import { formatWhatsAppUrl } from '../utils/contact';
 
 type View = 'pending' | 'sent' | 'replies' | 'history';
 const button = 'px-3 py-2 rounded-xl border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] disabled:opacity-40';
 const panel = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]';
 
-export function ProspectingDailyDesk({ prospects, events, today, pendingCount, overflow, loading, error, onAct, onDetail, children }: {
+/** Lo que se muestra "las primeras veces": cuenta las visitas en este navegador. */
+export function useFirstTimes(key: string, max: number): boolean {
+  const [show] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem(key) || '0') || 0;
+      if (n < max) localStorage.setItem(key, String(n + 1));
+      return n < max;
+    } catch {
+      return true;
+    }
+  });
+  return show;
+}
+
+export function ProspectingDailyDesk({ prospects, events, today, pendingCount, overflow, loading, error, onAct, onDetail, summary, children }: {
   prospects: Prospect[]; events: ProspectEvent[]; today: string; pendingCount: number; overflow: number;
   loading?: boolean; error?: string | null;
   onAct: (p: Prospect, a: ProspectAction) => Promise<void> | void;
   onDetail?: (p: Prospect) => void;
+  /** El anillo del día (va al principio de la línea de chips) */
+  summary?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [view, setView] = useState<View>('pending');
@@ -29,10 +46,11 @@ export function ProspectingDailyDesk({ prospects, events, today, pendingCount, o
     .filter(c => (c.name + ' ' + (c.prospect?.name || '')).toLowerCase().includes(search.trim().toLowerCase()));
   const tabs: { id: View; label: string; count?: number }[] = [
     { id: 'pending', label: 'Por hacer', count: pendingCount },
-    { id: 'sent', label: 'Enviados hoy', count: current.sent.length },
-    { id: 'replies', label: 'Respondieron hoy', count: current.replies.length },
-    { id: 'history', label: 'Historial por día' },
+    { id: 'sent', label: 'Enviados', count: current.sent.length },
+    { id: 'replies', label: 'Respondieron', count: current.replies.length },
+    { id: 'history', label: 'Historial' },
   ];
+  const showHelp = useFirstTimes('cero_pros_ayuda_envio', 3);
   const outcome = async (p: Prospect, action: ProspectAction) => {
     if (locked.current) return;
     locked.current = true; setBusy(p.id);
@@ -42,22 +60,22 @@ export function ProspectingDailyDesk({ prospects, events, today, pendingCount, o
   const time = (iso: string) => iso && Number.isFinite(Date.parse(iso))
     ? new Date(iso).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
   return <div className="space-y-4">
-    <section className={panel + ' p-4 space-y-4'} aria-label="Seguimiento diario de prospección">
-      <div>
-        <h2 className="text-lg font-bold text-[var(--text-primary)]">Tu día de prospección</h2>
-        <p className="text-sm text-[var(--text-secondary)] capitalize">{parseLocalDate(today).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <section className="space-y-2" aria-label="Seguimiento diario de prospección">
+      {/* Una sola línea: el anillo del día y los cuatro contadores como chips */}
+      <div className="flex items-center gap-3 overflow-x-auto no-scrollbar py-0.5">
+        {summary}
+        <div className="flex items-center gap-1.5">
+          {tabs.map(t => <button key={t.id} type="button" onClick={() => { setView(t.id); setSearch(''); }}
+            aria-pressed={view === t.id}
+            className={'h-8 px-3 rounded-full text-[13px] font-medium flex items-center gap-1.5 shrink-0 border transition cursor-pointer ' + (view === t.id ? 'bg-[var(--text-primary)] text-[var(--bg-app)] border-transparent' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]')}>
+            {t.label}
+            {t.count !== undefined && <span className="tabular-nums font-semibold">{t.id === 'pending' || (!loading && !error) ? t.count : '…'}</span>}
+          </button>)}
+        </div>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {tabs.map(t => <button key={t.id} type="button" onClick={() => { setView(t.id); setSearch(''); }}
-          aria-pressed={view === t.id}
-          className={'p-3 rounded-xl text-left border transition ' + (view === t.id ? 'border-[var(--accent)] bg-[var(--accent)]/10' : 'border-[var(--border-subtle)] hover:bg-[var(--bg-surface-muted)]')}>
-          <span className="block text-xs text-[var(--text-secondary)]">{t.label}</span>
-          <span className="block text-xl font-bold text-[var(--text-primary)] tabular-nums">{t.count !== undefined ? (t.id === 'pending' || (!loading && !error) ? t.count : '…') : 'Ver días'}</span>
-        </button>)}
-      </div>
-      <p className="text-xs text-[var(--text-secondary)]">Abrir WhatsApp o copiar el texto no registra un envío. Al volver, tocá «Ya envié el mensaje» para guardarlo acá.</p>
-      {view === 'pending' && overflow > 0 && <p className="text-xs text-amber-400">Hay {overflow} acciones adicionales fuera del cupo diario. Siguen pendientes; no se enviaron ni se pasaron de fecha.</p>}
-      {error && <p role="alert" className="text-sm text-red-400">No pudimos cargar el historial. Los contadores pueden estar incompletos. Revisá la conexión.</p>}
+      {showHelp && <p className="text-xs text-[var(--text-secondary)] px-1">Abrir WhatsApp o copiar el texto no registra un envío. Al volver, tocá «{LABELS.enviado}» para guardarlo acá.</p>}
+      {view === 'pending' && overflow > 0 && <p className="text-xs text-[var(--semantic-amber)] px-1">Hay {overflow} acciones adicionales fuera del cupo diario. Siguen pendientes; no se enviaron ni se pasaron de fecha.</p>}
+      {error && <p role="alert" className="text-sm text-[var(--semantic-red)] px-1">No pudimos cargar el historial. Los contadores pueden estar incompletos. Revisá la conexión.</p>}
     </section>
     {view === 'pending' ? children : <section className={panel + ' p-4 space-y-4'}>
       <div className="flex gap-2 items-center flex-wrap">
@@ -84,7 +102,7 @@ export function ProspectingDailyDesk({ prospects, events, today, pendingCount, o
               <div><p className="font-semibold text-sm text-[var(--text-primary)]">{c.name}</p>
                 {date === today && p && <p className="text-xs text-[var(--text-secondary)]">Ahora: {STAGE_LABELS[p.stage]}{p.nextActionDate ? ' · Próxima acción: ' + p.nextActionDate.split('-').reverse().join('/') : ''}</p>}
               </div>
-              {c.sent && <span className="text-xs text-emerald-400 flex items-center gap-1 shrink-0"><Check className="w-3 h-3" /> Envío registrado</span>}
+              {c.sent && <span className="text-xs text-[var(--semantic-green)] flex items-center gap-1 shrink-0"><Check className="w-3 h-3" /> Envío registrado</span>}
             </div>
             <ul className="space-y-1">{c.events.map(e => <li key={e.id} className="text-xs text-[var(--text-secondary)] flex gap-2">
               <time className="tabular-nums shrink-0">{time(e.createdAt)}</time>
@@ -94,10 +112,10 @@ export function ProspectingDailyDesk({ prospects, events, today, pendingCount, o
               {onDetail && <button type="button" className={button} onClick={() => onDetail(p)}>Ver contacto y seguir</button>}
               {p.whatsapp && <a className={button + ' inline-flex items-center gap-1'} href={formatWhatsAppUrl(p.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle className="w-3 h-3" /> Abrir chat</a>}
               {!response && <>
-                <button type="button" className={button} onClick={() => outcome(p, 'they_replied')}>Respondió</button>
+                <button type="button" className={button} onClick={() => outcome(p, 'they_replied')}>{LABELS.respondio}</button>
                 <button type="button" className={button} onClick={() => outcome(p, 'no_reply')}>Todavía no respondió</button>
               </>}
-              {response?.type === 'no_reply' && <button type="button" className={button} onClick={() => outcome(p, 'they_replied')}>Ahora sí respondió</button>}
+              {response?.type === 'no_reply' && <button type="button" className={button} onClick={() => outcome(p, 'they_replied')}>{LABELS.respondio}</button>}
               {busy === c.id && <span role="status" className="text-xs text-[var(--text-secondary)]">Guardando…</span>}
             </fieldset>}
           </li>;
