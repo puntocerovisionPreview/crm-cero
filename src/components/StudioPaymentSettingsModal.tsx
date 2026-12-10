@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StudioPaymentSettings } from '../types';
 import { X, Check, CreditCard, Building2, Link2, ShieldCheck, Sparkles } from 'lucide-react';
 import { hapticFeedback } from '../utils/haptics';
@@ -25,6 +25,22 @@ export const StudioPaymentSettingsModal: React.FC<Props> = ({
   const [paymentLink, setPaymentLink] = useState(settings.paymentLink || '');
   const [usdtAddress, setUsdtAddress] = useState(settings.usdtAddress || '');
 
+  // Cada vez que se abre, arranca con lo guardado (antes quedaba lo de la primera vez que se montó)
+  useEffect(() => {
+    if (!isOpen) return;
+    setAccountHolder(settings.accountHolder || '');
+    setAliasArs(settings.aliasArs || '');
+    setCbuArs(settings.cbuArs || '');
+    setAliasUsd(settings.aliasUsd || '');
+    setCbuUsd(settings.cbuUsd || '');
+    setPaymentLink(settings.paymentLink || '');
+    setUsdtAddress(settings.usdtAddress || '');
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -47,7 +63,7 @@ export const StudioPaymentSettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto" onClick={onClose}>
       <div 
         className="w-full max-w-md bg-[var(--bg-app)] border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto"
         onClick={(e) => e.stopPropagation()}
@@ -64,6 +80,7 @@ export const StudioPaymentSettingsModal: React.FC<Props> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Cerrar"
             className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer"
           >
             <X className="w-4 h-4" />

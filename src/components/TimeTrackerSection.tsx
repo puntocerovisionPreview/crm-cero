@@ -17,6 +17,7 @@ import {
 import { hapticFeedback } from '../utils/haptics';
 import { playTaskDone } from '../utils/sound';
 import { todayLocal } from '../utils/dates';
+import { MINIMO_SEGUNDOS, borrarCronometro, guardarCronometro, leerCronometro, segundosDesde } from '../utils/cronometro';
 
 interface Props {
   project: Project;
@@ -39,11 +40,19 @@ export const TimeTrackerSection: React.FC<Props> = ({
   incomeCurrency,
   privacyMode = false,
 }) => {
-  // Live Stopwatch
-  const [isStopwatchRunning, setIsStopwatchRunning] = useState(false);
-  const [stopwatchSeconds, setStopwatchSeconds] = useState(0);
-  const [stopwatchDesc, setStopwatchDesc] = useState('');
+  // Cronómetro: la hora de inicio queda guardada en este navegador (por cliente), así no se pierde al cambiar de pestaña
+  const guardado = leerCronometro(project.id);
+  const [inicio, setInicio] = useState<number | null>(guardado?.inicio ?? null);
+  const isStopwatchRunning = inicio !== null;
+  const [stopwatchSeconds, setStopwatchSeconds] = useState(guardado ? segundosDesde(guardado.inicio) : 0);
+  const [stopwatchDesc, setStopwatchDescState] = useState(guardado?.desc || '');
+  const [aviso, setAviso] = useState('');
   const stopwatchIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const setStopwatchDesc = (d: string) => { setStopwatchDescState(d); if (inicio !== null) guardarCronometro(project.id, { inicio, desc: d }); };
+  const setIsStopwatchRunning = (on: boolean) => {
+    if (on) { const i = Date.now(); setInicio(i); setStopwatchSeconds(0); setAviso(''); guardarCronometro(project.id, { inicio: i, desc: stopwatchDesc }); }
+    else { setInicio(null); borrarCronometro(project.id); }
+  };
 
   // Manual Log Form
   const [showManualForm, setShowManualForm] = useState(false);
@@ -55,7 +64,7 @@ export const TimeTrackerSection: React.FC<Props> = ({
   useEffect(() => {
     if (isStopwatchRunning) {
       stopwatchIntervalRef.current = setInterval(() => {
-        setStopwatchSeconds(prev => prev + 1);
+        if (inicio !== null) setStopwatchSeconds(segundosDesde(inicio));
       }, 1000);
     } else {
       if (stopwatchIntervalRef.current) clearInterval(stopwatchIntervalRef.current);
@@ -63,13 +72,13 @@ export const TimeTrackerSection: React.FC<Props> = ({
     return () => {
       if (stopwatchIntervalRef.current) clearInterval(stopwatchIntervalRef.current);
     };
-  }, [isStopwatchRunning]);
+  }, [isStopwatchRunning, inicio]);
 
   const handleStopAndSaveStopwatch = () => {
-    if (stopwatchSeconds < 30) {
-      // Too short to record
+    if (stopwatchSeconds < MINIMO_SEGUNDOS) {
       setIsStopwatchRunning(false);
       setStopwatchSeconds(0);
+      setAviso('Muy corto (menos de 30 segundos): no lo guardé.');
       return;
     }
 
@@ -93,7 +102,7 @@ export const TimeTrackerSection: React.FC<Props> = ({
 
     setIsStopwatchRunning(false);
     setStopwatchSeconds(0);
-    setStopwatchDesc('');
+    setStopwatchDescState('');
     hapticFeedback.success();
     playTaskDone();
   };
@@ -320,6 +329,8 @@ export const TimeTrackerSection: React.FC<Props> = ({
           )}
         </div>
       </div>
+
+      {aviso && <p role="status" className="text-xs text-[var(--text-secondary)]">{aviso}</p>}
 
       {/* Manual Log Form */}
       {showManualForm && (

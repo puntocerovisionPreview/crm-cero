@@ -8,6 +8,7 @@ import { sumarDias, PLAZO_TAREA } from '../portal/fechas';
 import { leerNovedad } from '../portal/novedad';
 import { formatWhatsAppUrl } from '../utils/contact';
 import { hapticFeedback } from '../utils/haptics';
+import { ControlEntrega } from './ControlEntrega';
 
 export type MasAccion = { id: string; label: string; icon: React.ElementType; onClick: () => void; on?: boolean };
 /** Lo que llega desde el tablero: "Entregar" una tarjeta de "Nos toca" */
@@ -54,6 +55,8 @@ export const PafMesa: React.FC<{
   // Si eligió la pestaña a mano (o vino del tablero), no la cambiamos al escribir
   const [aMano, setAMano] = useState(false);
   const caja = useRef<HTMLTextAreaElement>(null);
+  // Entregar siempre pasa por "Antes de mostrarla" (que no vaya nada interno)
+  const [controlando, setControlando] = useState(false);
 
   // Desde el tablero: "Entregar" una tarjeta de "Nos toca"
   useEffect(() => {
@@ -74,10 +77,15 @@ export const PafMesa: React.FC<{
   const whatsapp = enviado || borrador;
   const waUrl = project.clientPhone && whatsapp ? formatWhatsAppUrl(project.clientPhone, whatsapp) : '';
 
-  const elegir = (m: ModoMesa) => { hapticFeedback.light(); setModo(m); setAMano(true); setMsg(null); setEnviado(''); if (m !== 'entregar') setEntregaId(undefined); };
+  const elegir = (m: ModoMesa) => { hapticFeedback.light(); setControlando(false); setModo(m); setAMano(true); setMsg(null); setEnviado(''); if (m !== 'entregar') setEntregaId(undefined); };
 
-  const hacer = async () => {
+  const hacer = async (controlada = false) => {
     if (busy) return;
+    if (modo === 'entregar' && !controlada) {
+      if (!raw.trim() && !entregaId) return;
+      setControlando(true); setMsg(null); return;
+    }
+    setControlando(false);
     const r = aplicarMesa(project, modo, raw, { aprobar, fecha, fijar, entregaId, hoy, newId: newItemId, portal });
     if ('error' in r) { setMsg({ ok: false, texto: r.error }); return; }
     setBusy(true);
@@ -119,7 +127,7 @@ export const PafMesa: React.FC<{
         <div className="space-y-2.5">
           {entregaPreparada && <p className="text-xs text-[var(--text-secondary)]">Entregás <span className="font-semibold text-[var(--text-primary)]">{entregaPreparada.titulo}</span>: pegá el link y queda en su portal.</p>}
           <textarea ref={caja} value={raw} rows={3} maxLength={1200}
-            onChange={(e) => { const v = e.target.value; setRaw(v); setMsg(null); setEnviado(''); if (!aMano) setModo((m) => adivinarModo(v, m)); }}
+            onChange={(e) => { const v = e.target.value; setRaw(v); setMsg(null); setControlando(false); setEnviado(''); if (!aMano) setModo((m) => adivinarModo(v, m)); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); hacer(); } }}
             placeholder={actual.placeholder} aria-label={actual.label}
             className={`w-full resize-y rounded-xl border bg-[var(--bg-surface-muted)] px-3 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none ${modo === 'entregar' ? 'border-dashed border-emerald-500/50 focus:border-emerald-400' : 'border-[var(--border-subtle)] focus:border-[var(--border-strong)]'}`} />
@@ -146,11 +154,12 @@ export const PafMesa: React.FC<{
                 <SlidersHorizontal className="h-3.5 w-3.5" />Con todos los campos
               </button>
             )}
-            <button type="button" onClick={hacer} disabled={busy || (!raw.trim() && !entregaPreparada)}
+            <button type="button" onClick={() => hacer()} disabled={busy || controlando || (!raw.trim() && !entregaPreparada)}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--text-primary)] px-4 text-sm font-bold text-[var(--bg-surface)] disabled:opacity-40">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{actual.boton}
             </button>
           </div>
+          {controlando && <ControlEntrega accion="Entregar" busy={busy} onConfirmar={() => hacer(true)} onCancelar={() => setControlando(false)} />}
           {msg && <p role="status" className={`flex items-center gap-1.5 text-xs ${msg.ok ? 'text-emerald-500' : 'text-rose-500'}`}>{msg.ok && <Check className="h-3.5 w-3.5" />}{msg.texto}</p>}
         </div>
 
