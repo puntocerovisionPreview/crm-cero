@@ -3238,7 +3238,7 @@ export default function App() {
         title: isDetail ? 'Misión de la Semana' : 'Misiones de la Semana',
         subtitle: isDetail ? 'Objetivo, pasos clave, sub-tareas y registro de horas' : 'Carriles, avance, capacidad vs. compromiso y ritmo',
         breadcrumbs: isDetail 
-          ? [{ label: 'Semana', path: '/semana' }, { label: 'Detalle de Misión' }]
+          ? [{ label: 'Semana', path: '/semana' }, { label: 'Objetivo' }]
           : [{ label: 'Semana' }],
         showBackButton: isDetail,
         onBack: isDetail ? () => navigate('/semana') : undefined,

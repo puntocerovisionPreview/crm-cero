@@ -110,7 +110,7 @@ export const ObjetivosSemana: React.FC<Props> = ({
     <section aria-label={titulo} className={`space-y-3 ${className}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className={`font-display font-semibold text-[var(--text-primary)] ${compacto ? 'text-base' : 'text-[22px]'}`}>{titulo}</h2>
-        <span className="flex-1 text-[13px] text-[var(--text-secondary)]">
+        <span className="order-last basis-full text-[13px] text-[var(--text-secondary)] sm:order-none sm:basis-auto sm:flex-1">
           {objetivos.length === 0 ? `hasta ${OBJETIVOS_MAX} cosas que muevan la empresa` : `${hechos} de ${objetivos.length} ${objetivos.length === 1 ? 'hecho' : 'hechos'}`}
         </span>
         {onVerSemana && <button type="button" onClick={onVerSemana} className="text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Ver en Semana →</button>}
@@ -162,7 +162,7 @@ export const ObjetivosSemana: React.FC<Props> = ({
       ) : (onSave || onCreateTitle) && (
         <form onSubmit={enviar} className="space-y-2">
           <div className="flex items-center gap-2">
-            <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="¿Qué querés lograr?" placeholder="¿Qué querés lograr? (Enter para sumarlo)" className={input} maxLength={300} />
+            <input value={texto} onChange={(e) => setTexto(e.target.value)} aria-label="¿Qué querés lograr?" placeholder="¿Qué querés lograr?" className={input} maxLength={300} />
             <button type="submit" disabled={!texto.trim()} aria-label="Sumar objetivo" className="btn-solid-primary flex h-10 shrink-0 items-center gap-1 px-3 text-sm disabled:opacity-40"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Sumar</span></button>
           </div>
           {conOpciones && onSave && (
