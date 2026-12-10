@@ -76,6 +76,24 @@ export const STATUS_OPTIONS = [
   'publicado',
 ];
 
+/** Cómo se lee cada estado (el valor guardado no cambia) */
+const STATUS_PLAIN: Record<string, string> = {
+  idea: 'Idea',
+  'guion listo': 'Guion escrito',
+  'guion aprobado': 'Guion aprobado',
+  grabado: 'Grabada',
+  editado: 'Editada',
+  'carrusel renderizado (para revisar)': 'Para revisar',
+  'listo para publicar': 'Lista para publicar',
+  programado: 'Programada',
+  publicado: 'Publicada',
+};
+
+export function statusLabel(status?: string): string {
+  const s = (status || '').trim();
+  return STATUS_PLAIN[s.toLowerCase()] || (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Idea');
+}
+
 export function statusStage(status?: string): StatusStage {
   const s = (status || '').toLowerCase();
   if (s.includes('publicado')) return 'publicado';
@@ -97,12 +115,13 @@ export const STAGE_LABEL: Record<StatusStage, string> = {
 
 /** Clases de color para el chip de estado */
 export const STAGE_TONE: Record<StatusStage, string> = {
-  idea: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/25',
-  guion: 'bg-sky-500/15 text-sky-300 border-sky-500/25',
-  produccion: 'bg-violet-500/15 text-violet-300 border-violet-500/25',
-  revisar: 'bg-amber-500/15 text-amber-300 border-amber-500/25',
-  listo: 'bg-blue-500/15 text-blue-300 border-blue-500/25',
-  publicado: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
+  // Variables del tema: se leen bien en modo claro y oscuro
+  idea: 'bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] border-[var(--border-subtle)]',
+  guion: 'bg-[var(--semantic-indigo-subtle)] text-[var(--semantic-indigo)] border-[var(--border-subtle)]',
+  produccion: 'bg-[var(--semantic-indigo-subtle)] text-[var(--semantic-indigo)] border-[var(--border-subtle)]',
+  revisar: 'bg-[var(--semantic-amber-subtle)] text-[var(--semantic-amber)] border-[var(--border-subtle)]',
+  listo: 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border-[var(--border-strong)]',
+  publicado: 'bg-[var(--semantic-green-subtle)] text-[var(--semantic-green)] border-[var(--border-subtle)]',
 };
 
 export const SUPPORT_LABEL: Record<ContentSupport, string> = {

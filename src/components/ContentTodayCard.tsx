@@ -41,7 +41,7 @@ const Row: React.FC<{ p: ContentPiece; today: boolean; onOpen: () => void }> = (
       </button>
       <button type="button" onClick={onOpen} className="flex-1 min-w-0 text-left">
         <span className="block text-[14px] font-semibold text-[var(--text-primary)] truncate">{pieceTitle(p)}</span>
-        <span className={`block text-[12px] truncate ${ready ? 'text-[var(--text-secondary)]' : 'text-amber-300'}`}>
+        <span className={`block text-[12px] truncate ${ready ? 'text-[var(--text-secondary)]' : 'text-[var(--semantic-amber)]'}`}>
           {SUPPORT_LABEL[p.support]} · {readinessNote(p)}
         </span>
       </button>
@@ -73,6 +73,8 @@ const Row: React.FC<{ p: ContentPiece; today: boolean; onOpen: () => void }> = (
               setSaving(true);
               try {
                 await setContentStatus(p.id, 'publicado');
+              } catch {
+                window.alert('No se guardó el estado. Probá de nuevo.');
               } finally {
                 setSaving(false);
               }
@@ -127,7 +129,7 @@ export const ContentTodayCard: React.FC<{ onNavigate?: (path: string) => void }>
         </div>
       )}
       {late.length > 0 && (
-        <button type="button" onClick={() => open(late[0].id)} className="w-full text-left text-[12px] text-amber-300 flex items-center gap-1">
+        <button type="button" onClick={() => open(late[0].id)} className="w-full text-left text-[12px] text-[var(--semantic-amber)] flex items-center gap-1">
           <span className="flex-1 min-w-0 truncate">
             Sin marcar publicada: {late.map((p) => pieceTitle(p)).join(', ')}
           </span>

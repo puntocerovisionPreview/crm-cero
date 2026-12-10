@@ -27,6 +27,7 @@ import {
   pieceTitle,
   sanitizeScriptHtml,
   shortDay,
+  statusLabel,
   statusStage,
 } from '../content/model';
 import { ImportProgress, ImportResult, importCalendar, setContentStatus } from '../content/store';
@@ -93,11 +94,28 @@ export const ContentView: React.FC = () => {
   const [filter, setFilter] = useState<Filter>('todo');
   const [mode, setModeState] = useState<'calendario' | 'semanas'>(() => {
     try {
-      return localStorage.getItem('contenido-vista') === 'semanas' ? 'semanas' : 'calendario';
+      const saved = localStorage.getItem('contenido-vista');
+      if (saved === 'semanas' || saved === 'calendario') return saved;
+      // Sin preferencia: en el celular, la lista por semanas (el calendario queda muy chico)
+      return window.matchMedia('(max-width: 767px)').matches ? 'semanas' : 'calendario';
     } catch {
       return 'calendario';
     }
   });
+  const [statusErr, setStatusErr] = useState<string | null>(null);
+  const [markingLate, setMarkingLate] = useState(false);
+  const markLatePublished = async () => {
+    if (!window.confirm(`¿Marcar las ${late.length} piezas atrasadas como publicadas?`)) return;
+    setMarkingLate(true);
+    setStatusErr(null);
+    try {
+      for (const p of late) await setContentStatus(p.id, 'publicado');
+    } catch {
+      setStatusErr('No se guardó el estado. Probá de nuevo.');
+    } finally {
+      setMarkingLate(false);
+    }
+  };
   const setMode = (m: 'calendario' | 'semanas') => {
     setModeState(m);
     try {
@@ -150,7 +168,10 @@ export const ContentView: React.FC = () => {
   return (
     <div className="w-full max-w-6xl mx-auto space-y-4 pb-24">
       {error && (
-        <div className="px-3.5 py-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[13px]">No se pudo leer el contenido: {error}</div>
+        <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--semantic-red-subtle)] border border-[var(--border-subtle)] text-[var(--semantic-red)] text-[13px]">No se pudo leer el contenido: {error}</div>
+      )}
+      {statusErr && (
+        <div role="alert" className="px-3.5 py-2.5 rounded-2xl bg-[var(--semantic-red-subtle)] border border-[var(--border-subtle)] text-[var(--semantic-red)] text-[13px]">{statusErr}</div>
       )}
 
       {all.length === 0 ? (
@@ -168,7 +189,7 @@ export const ContentView: React.FC = () => {
                 {toReview ? ` · ${toReview} para revisar` : ''}
               </p>
               <div className="mt-2 h-1.5 rounded-full bg-[var(--bg-surface-muted)] overflow-hidden" aria-hidden>
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.round((published / all.length) * 100)}%` }} />
+                <div className="h-full bg-[var(--semantic-green)] rounded-full" style={{ width: `${Math.round((published / all.length) * 100)}%` }} />
               </div>
             </div>
             {next && (
@@ -189,10 +210,16 @@ export const ContentView: React.FC = () => {
           </section>
 
           {late.length > 0 && (
-            <div className="flex items-start gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-[13px]">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden />
-              <span>
-                {late.length === 1 ? '1 pieza ya pasó su día' : `${late.length} piezas ya pasaron su día`} sin marcarse como publicada. Si ya salieron, abrilas y cambiá el estado.
+            <div className="flex flex-wrap items-start gap-2 px-3.5 py-2.5 rounded-2xl bg-[var(--semantic-amber-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[13px]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--semantic-amber)]" aria-hidden />
+              <span className="flex-1 min-w-[200px]">
+                {late.length === 1 ? '1 pieza ya pasó su día' : `${late.length} piezas ya pasaron su día`} sin marcarse como publicada. Si ya salieron, marcalas con «Ya la publiqué».
+              </span>
+              <span className="flex gap-2">
+                <button type="button" className={btnGhost} onClick={() => setMode('semanas')}>Ver cuáles</button>
+                <button type="button" className={btnGhost} disabled={markingLate} onClick={markLatePublished}>
+                  {markingLate ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Marcar {late.length === 1 ? 'como publicada' : `las ${late.length} como publicadas`}
+                </button>
               </span>
             </div>
           )}
@@ -267,7 +294,7 @@ export const ContentView: React.FC = () => {
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   {w.pieces.map((p) => (
-                    <PieceCard key={p.id} p={p} today={today} onOpen={() => setOpenId(p.id)} onSlide={(index) => setViewer({ id: p.id, index })} />
+                    <PieceCard key={p.id} p={p} today={today} onOpen={() => setOpenId(p.id)} onSlide={(index) => setViewer({ id: p.id, index })} onError={setStatusErr} />
                   ))}
                 </div>
               </section>
@@ -286,7 +313,34 @@ export const ContentView: React.FC = () => {
 
 // ---------------- Tarjeta de una pieza ----------------
 
-const PieceCard: React.FC<{ p: ContentPiece; today: string; onOpen: () => void; onSlide: (i: number) => void }> = ({ p, today, onOpen, onSlide }) => {
+/** "Ya la publiqué": un toque, sin abrir la ficha */
+const PublishedButton: React.FC<{ p: ContentPiece; onError?: (msg: string | null) => void; big?: boolean }> = ({ p, onError, big }) => {
+  const [busy, setBusy] = useState(false);
+  if (statusStage(p.status) === 'publicado') return null;
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async (e) => {
+        e.stopPropagation();
+        setBusy(true);
+        onError?.(null);
+        try {
+          await setContentStatus(p.id, 'publicado');
+        } catch {
+          onError?.('No se guardó el estado. Probá de nuevo.');
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className={`${btn} ${big ? '' : 'py-1 px-2.5 text-[12px]'} border border-[var(--border-subtle)] text-[var(--semantic-green)] hover:bg-[var(--semantic-green-subtle)]`}
+    >
+      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Ya la publiqué
+    </button>
+  );
+};
+
+const PieceCard: React.FC<{ p: ContentPiece; today: string; onOpen: () => void; onSlide: (i: number) => void; onError?: (msg: string | null) => void }> = ({ p, today, onOpen, onSlide, onError }) => {
   const isToday = p.date === today;
   const late = isLate(p, today);
   const MAX = 6;
@@ -300,7 +354,7 @@ const PieceCard: React.FC<{ p: ContentPiece; today: string; onOpen: () => void; 
         <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
           <SupportIcon s={p.support} /> {SUPPORT_LABEL[p.support]}
         </span>
-        {late && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" title="Ya pasó su día" />}
+        {late && <span className="w-1.5 h-1.5 rounded-full bg-[var(--semantic-amber)]" title="Ya pasó su día" />}
         <span className="ml-auto">
           <StatusChip status={p.status} />
         </span>
@@ -335,6 +389,11 @@ const PieceCard: React.FC<{ p: ContentPiece; today: string; onOpen: () => void; 
           <span key={r.word} className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-muted)] font-semibold">{r.word}</span>
         ))}
       </div>
+      {(isToday || late) && (
+        <div className="flex">
+          <PublishedButton p={p} onError={onError} />
+        </div>
+      )}
     </article>
   );
 };
@@ -344,6 +403,7 @@ const PieceCard: React.FC<{ p: ContentPiece; today: string; onOpen: () => void; 
 const PieceSheet: React.FC<{ p: ContentPiece; today: string; onClose: () => void; onSlide: (i: number) => void }> = ({ p, today, onClose, onSlide }) => {
   const { copied, copy } = useCopy();
   const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   const scriptHtml = useMemo(() => (p.script?.html ? sanitizeScriptHtml(p.script.html) : ''), [p.script?.html]);
   const caption = p.caption || p.script?.caption || '';
   const options = STATUS_OPTIONS.includes(p.status) ? STATUS_OPTIONS : [p.status, ...STATUS_OPTIONS];
@@ -356,8 +416,11 @@ const PieceSheet: React.FC<{ p: ContentPiece; today: string; onClose: () => void
 
   const changeStatus = async (status: string) => {
     setSaving(true);
+    setSaveErr(null);
     try {
       await setContentStatus(p.id, status);
+    } catch {
+      setSaveErr('No se guardó el estado. Probá de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -397,12 +460,14 @@ const PieceSheet: React.FC<{ p: ContentPiece; today: string; onClose: () => void
               >
                 {options.map((o) => (
                   <option key={o} value={o}>
-                    {o}
+                    {statusLabel(o)}
                   </option>
                 ))}
               </select>
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             </label>
+            <PublishedButton p={p} onError={setSaveErr} big />
+            {saveErr && <p role="alert" className="text-[13px] text-[var(--semantic-red)]">{saveErr}</p>}
           </div>
 
           {meta.length > 0 && (
@@ -747,15 +812,15 @@ const ImportPanel: React.FC<{ onClose: () => void; hasData: boolean }> = ({ onCl
           </div>
         )}
 
-        {err && <p className="text-[13px] text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">{err}</p>}
+        {err && <p className="text-[13px] text-[var(--semantic-red)] bg-[var(--semantic-red-subtle)] border border-[var(--border-subtle)] rounded-xl px-3 py-2">{err}</p>}
 
         {result && (
           <div className="space-y-2">
-            <p className="flex items-center gap-2 text-[15px] font-semibold text-emerald-300">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-[var(--semantic-green)]">
               <Check className="w-5 h-5" /> Listo: {result.pieces} piezas y {result.files} archivos.
             </p>
             {result.failed.length > 0 && (
-              <details className="text-[12px] text-amber-200">
+              <details className="text-[12px] text-[var(--semantic-amber)]">
                 <summary>{result.failed.length} archivos no se pudieron subir (podés importar de nuevo: no se duplica nada)</summary>
                 <ul className="mt-1 space-y-0.5 list-disc pl-5">
                   {result.failed.slice(0, 20).map((f) => (
