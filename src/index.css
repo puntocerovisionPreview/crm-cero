@@ -1103,3 +1103,8 @@ html:not(.dark) input.ios-search:not([type="submit"]):not([type="button"]):not([
 /* Los títulos con letra del diseño nuevo (la regla de h1/h2/h3 de arriba les ponía Manrope) */
 :is(h1, h2, h3, h4).font-serif { font-family: var(--font-serif); letter-spacing: -0.01em; }
 :is(h1, h2, h3, h4).font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+
+/* Ficha del cliente en el celular: las columnas "Le toca / Nos toca / Listo" sin alto mínimo (dic 2026) */
+@media (max-width: 767px) {
+  .carriles-compactos [class*="min-h-[180px]"] { min-height: 0; }
+}

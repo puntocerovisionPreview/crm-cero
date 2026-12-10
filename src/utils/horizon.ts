@@ -88,22 +88,36 @@ export const HORIZON_STORAGE_KEYS = {
   rangeMonths: 'cero_horizon_range_months',
   includeLeads: 'cero_horizon_include_leads',
   targetGoalArs: 'cero_horizon_target_goal_ars',
+  targetGoalUsd: 'cero_horizon_target_goal_usd',
   includeWebInTarget: 'cero_horizon_include_web_in_target',
 };
 
-/**
- * Obtiene la meta mensual recurrente en ARS (por defecto: 1.500.000 ARS)
- */
-export function getHorizonTargetGoalARS(): number {
-  if (typeof window === 'undefined') return 1500000;
+/** La meta de Juan: USD 3.000 por mes (dic 2026). Antes era $1.500.000 en pesos. */
+export const META_MENSUAL_USD = 3000;
+
+/** Meta mensual en dólares (por defecto US$ 3.000) */
+export function getHorizonTargetGoalUSD(): number {
+  if (typeof window === 'undefined') return META_MENSUAL_USD;
   try {
-    const raw = localStorage.getItem(HORIZON_STORAGE_KEYS.targetGoalArs);
-    if (!raw) return 1500000;
-    const parsed = parseFloat(raw);
-    return isNaN(parsed) || parsed <= 0 ? 1500000 : parsed;
+    const parsed = parseFloat(localStorage.getItem(HORIZON_STORAGE_KEYS.targetGoalUsd) || '');
+    return isNaN(parsed) || parsed <= 0 ? META_MENSUAL_USD : parsed;
   } catch {
-    return 1500000;
+    return META_MENSUAL_USD;
   }
+}
+
+export function setHorizonTargetGoalUSD(goal: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(HORIZON_STORAGE_KEYS.targetGoalUsd, String(Math.max(1, goal)));
+  } catch {}
+}
+
+/**
+ * La meta mensual pasada a pesos (los cálculos de Horizonte van en ARS): meta en USD × dólar
+ */
+export function getHorizonTargetGoalARS(usdRate: number = DEFAULT_USD_RATE): number {
+  return Math.round(getHorizonTargetGoalUSD() * (usdRate > 0 ? usdRate : DEFAULT_USD_RATE));
 }
 
 /**

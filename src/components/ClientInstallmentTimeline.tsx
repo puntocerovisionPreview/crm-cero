@@ -30,7 +30,8 @@ interface Props {
   incomes?: IncomeRecord[];
   privacyMode?: boolean;
   onSelectCuota: (cuotaId: string) => void;
-  onOpenRegisterPayment: () => void;
+  /** Opcional: en la ficha el único "Registrar pago" está en la franja de arriba */
+  onOpenRegisterPayment?: () => void;
   onOpenAgreementEditor: () => void;
 }
 
@@ -134,7 +135,7 @@ export const ClientInstallmentTimeline: React.FC<Props> = ({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-[var(--text-primary)] font-heading">
-                Cronograma de Cobros
+                Cuotas
               </span>
               <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-md bg-[var(--bg-app)] text-[var(--text-secondary)] border border-[var(--border-subtle)] font-medium">
                 {agreement.type === 'cuotas' ? `Programa en cuotas (${installments.length})` : 
@@ -157,10 +158,10 @@ export const ClientInstallmentTimeline: React.FC<Props> = ({
             title="Editar acuerdo y cuotas de cobro"
           >
             <Sliders className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
-            <span>Editar acuerdo</span>
+            <span>Cambiar el acuerdo</span>
           </button>
 
-          <button
+          {onOpenRegisterPayment && <button
             type="button"
             onClick={() => {
               hapticFeedback.medium();
@@ -171,7 +172,7 @@ export const ClientInstallmentTimeline: React.FC<Props> = ({
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>Registrar pago</span>
-          </button>
+          </button>}
         </div>
       </div>
 

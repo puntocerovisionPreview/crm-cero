@@ -10,8 +10,8 @@ import {
   generateHorizonSummarySentence,
   getHorizonCapacity,
   setHorizonCapacity,
-  getHorizonTargetGoalARS,
-  setHorizonTargetGoalARS,
+  getHorizonTargetGoalUSD,
+  setHorizonTargetGoalUSD,
   getIncludeLeadsSetting,
   setIncludeLeadsSetting,
   HorizonFrente,
@@ -90,10 +90,11 @@ export const HorizonView: React.FC<Props> = ({
   const [editingCapacity, setEditingCapacity] = useState<boolean>(false);
   const [capacityInput, setCapacityInput] = useState<string>(() => String(getHorizonCapacity()));
 
-  // Meta mensual (por defecto $1.500.000 ARS)
-  const [targetGoalARS, setTargetGoalARSState] = useState<number>(() => getHorizonTargetGoalARS());
+  // Meta mensual en dólares (por defecto US$ 3.000); los cálculos la usan pasada a pesos
+  const [targetGoalUSD, setTargetGoalUSDState] = useState<number>(() => getHorizonTargetGoalUSD());
+  const targetGoalARS = Math.round(targetGoalUSD * (usdRate > 0 ? usdRate : DEFAULT_USD_RATE));
   const [editingTargetGoal, setEditingTargetGoal] = useState<boolean>(false);
-  const [targetGoalInput, setTargetGoalInput] = useState<string>(() => String(getHorizonTargetGoalARS()));
+  const [targetGoalInput, setTargetGoalInput] = useState<string>(() => String(getHorizonTargetGoalUSD()));
 
   const [frontWeightMode, setFrontWeightMode] = useState<'monto' | 'cantidad'>('monto');
   const [undatedCollapsed, setUndatedCollapsed] = useState<boolean>(false);
@@ -140,10 +141,10 @@ export const HorizonView: React.FC<Props> = ({
 
   const handleSaveTargetGoal = () => {
     const parsed = parseFloat(targetGoalInput);
-    const valid = !isNaN(parsed) && parsed > 0 ? parsed : 1500000;
-    setTargetGoalARSState(valid);
+    const valid = !isNaN(parsed) && parsed > 0 ? parsed : 3000;
+    setTargetGoalUSDState(valid);
     setTargetGoalInput(String(valid));
-    setHorizonTargetGoalARS(valid);
+    setHorizonTargetGoalUSD(valid);
     setEditingTargetGoal(false);
     hapticFeedback.selection();
   };
@@ -520,10 +521,10 @@ export const HorizonView: React.FC<Props> = ({
             <div className="flex items-center gap-2 flex-wrap">
               {editingTargetGoal ? (
                 <div className="flex items-center gap-1 bg-zinc-900 p-1 rounded-xl border border-emerald-500">
-                  <span className="text-xs font-mono text-zinc-400 pl-1">$</span>
+                  <span className="text-xs font-mono text-zinc-400 pl-1">US$</span>
                   <input
                     type="number"
-                    step="50000"
+                    step="100"
                     value={targetGoalInput}
                     onChange={e => setTargetGoalInput(e.target.value)}
                     onKeyDown={e => {
@@ -549,7 +550,7 @@ export const HorizonView: React.FC<Props> = ({
                   title="Cambiar meta mensual"
                 >
                   <span className="text-zinc-500">Meta:</span>
-                  <span className="font-bold text-white">${targetGoalARS.toLocaleString('es-AR')}</span>
+                  <span className="font-bold text-[var(--text-primary)]">US$ {targetGoalUSD.toLocaleString('es-AR')}</span>
                   <Sliders className="w-3 h-3 text-zinc-500" />
                 </button>
               )}
@@ -676,11 +677,11 @@ export const HorizonView: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 {currentMonthProgressPercent >= 100 ? (
                   <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5" /> ¡Meta mensual de ${(targetGoalARS / 1000).toFixed(0)}k alcanzada!
+                    <Check className="w-3.5 h-3.5" /> ¡Meta mensual de US$ {targetGoalUSD.toLocaleString('es-AR')} alcanzada!
                   </span>
                 ) : (
                   <span>
-                    Faltan ${(targetGoalARS - currentMonthTotalARS).toLocaleString('es-AR')} para los ${targetGoalARS.toLocaleString('es-AR')}
+                    Faltan US$ {Math.max(0, Math.round((targetGoalARS - currentMonthTotalARS) / (usdRate > 0 ? usdRate : DEFAULT_USD_RATE))).toLocaleString('es-AR')} para los US$ {targetGoalUSD.toLocaleString('es-AR')}
                   </span>
                 )}
 

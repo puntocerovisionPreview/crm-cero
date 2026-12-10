@@ -11,6 +11,8 @@ import { SALUD_DOT } from '../components/ClienteSalud';
 import { resumenCliente, saludCliente, textoVisita, type SaludCliente } from '../portal/salud';
 import { useVisitas } from '../portal/useVisitas';
 import { itemsClientesHoy } from '../automation/clientes';
+import { getHorizonCapacity } from '../utils/horizon';
+import { avancePaf } from '../utils/fichaCliente';
 
 type Filter = 'activos' | 'atencion' | 'mi_accion' | 'esperando' | 'bloqueado' | 'paf' | 'web' | 'archivados';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -39,7 +41,6 @@ interface Row {
 const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const ORDEN: Record<EstadoCliente, number> = { bloqueado: 0, mi_accion: 1, esperando: 2, sin_accion: 3 };
 const NIVEL = { riesgo: 0, atencion: 1, ok: 2 } as const;
-const CAPACIDAD = 4;
 const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
 /**
@@ -58,6 +59,8 @@ export const ClientsListView: React.FC<{
   creandoEjemplo?: boolean;
 }> = ({ projects, meetings, incomes, privacyMode, onNavigate, onCrearEjemplo, creandoEjemplo }) => {
   const [filter, setFilter] = useState<Filter>('activos');
+  // Una sola capacidad: la que se edita en Horizonte (antes acá estaba fija en 4)
+  const CAPACIDAD = useMemo(() => getHorizonCapacity(), []);
   // Tres formas de ver a tus clientes: lista, tablero por etapa y tu semana
   type Vista = 'lista' | 'tablero' | 'semana';
   const [vista, setVistaState] = useState<Vista>(() => { try { return (localStorage.getItem('clientes_vista') as Vista) || 'lista'; } catch { return 'lista'; } });
@@ -82,8 +85,9 @@ export const ClientsListView: React.FC<{
       const service = getServiceType(p.projectType);
       const etapa = p.pafEtapa || 'presencia';
       const hito = p.pafPortal?.hito || 1;
+      // Un solo avance PAF: el paso del Camino, igual que en la ficha
       const avance = service === 'paf'
-        ? { label: `${ETAPAS.find((e) => e.id === etapa)!.label} · hito ${hito} de ${ETAPA_HITOS[etapa].length}`, hecho: hito, total: ETAPA_HITOS[etapa].length }
+        ? avancePaf(p)
         : service === 'web' ? { label: `${WEB_HITOS[hito - 1] || WEB_HITOS[0]} · paso ${hito} de ${WEB_HITOS.length}`, hecho: hito, total: WEB_HITOS.length } : null;
       return {
         project: p,

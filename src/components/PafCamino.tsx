@@ -57,7 +57,11 @@ export const PafCamino: React.FC<{
   onHito?: (hito: number) => void;
   /** Abre el paso de ahora ya desplegado */
   abiertoDeEntrada?: boolean;
-}> = ({ project, meetings, onUpdateProject, hitoPortal, onHito, abiertoDeEntrada = false }) => {
+  /** "Lo que sigue", dentro de la misma carta (un solo bloque "Ahora", dic 2026) */
+  sigue?: { texto: string; detalle?: string; boton?: string; onAccion?: () => void };
+  /** "Está trabado": así la lista de clientes lo puede filtrar */
+  trabado?: { on: boolean; onToggle: (on: boolean) => void };
+}> = ({ project, meetings, onUpdateProject, hitoPortal, onHito, abiertoDeEntrada = false, sigue, trabado }) => {
   const estados = useMemo(() => estadosDelCamino(project), [project]);
   const ahora = PASOS_CAMINO.find((p) => estados[p.id] === 'ahora');
   const siguientes = useMemo(() => pasosSiguientes(project, 3), [project]);
@@ -97,24 +101,48 @@ export const PafCamino: React.FC<{
     <section aria-label="El camino de PAF" className="space-y-3">
       {/* Ahora + después viene */}
       <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        {/* Ahora: el paso del Camino (el único avance PAF) y lo que sigue, con su botón */}
         <div className={`relative overflow-hidden rounded-[26px] p-5 sm:p-6 ${heroClase}`}>
           <svg width="260" height="260" viewBox="0 0 100 100" aria-hidden className="pointer-events-none absolute -right-12 -top-14 opacity-[0.16]"><path d="M10 50h70M60 25l25 25-25 25" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em]">{ahora ? `Ahora · paso ${ahora.n} de ${PASOS_CAMINO.length}` : 'El camino'}{hitoPortal && PRESENCIA_HITOS[hitoPortal - 1] ? <span className="font-semibold normal-case tracking-normal opacity-75"> · En su portal: {hitoPortal} de {PRESENCIA_HITOS.length}, {PRESENCIA_HITOS[hitoPortal - 1]}</span> : null}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em]" title={hitoPortal && PRESENCIA_HITOS[hitoPortal - 1] ? `En su portal: ${PRESENCIA_HITOS[hitoPortal - 1]}` : undefined}>{ahora ? `Ahora · paso ${ahora.n} de ${PASOS_CAMINO.length}` : 'El camino'}</p>
           <p className="mt-2 font-display text-[34px] font-bold leading-none tracking-[-0.03em] sm:text-[40px]">{ahora ? ahora.titulo : 'Todo hecho'}</p>
           <p className="mt-3 max-w-[480px] text-[15px] font-medium">{ahora ? situacion(project, ahora) : 'No queda ningún paso en "Después". Podés reabrir cualquiera.'}</p>
+          {sigue && (
+            <div className="relative mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-black/10 px-3.5 py-3">
+              <div className="min-w-[10rem] flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] opacity-80">Lo que sigue</p>
+                <p className="text-[15px] font-semibold leading-snug">{sigue.texto}</p>
+                {sigue.detalle && <p className="text-xs opacity-85">{sigue.detalle}</p>}
+              </div>
+              {sigue.boton && sigue.onAccion && (
+                <button type="button" onClick={sigue.onAccion} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#140A04] px-4 text-sm font-semibold text-[#FFE7D6] hover:opacity-90">
+                  {sigue.boton}<ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
           {ahora && (
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button type="button" onClick={avanzar} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#140A04] px-4 text-sm font-semibold text-[#FFE7D6] hover:opacity-90">
+            <div className="relative mt-4 flex flex-wrap items-center gap-2">
+              <button type="button" onClick={avanzar} className={`inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold hover:opacity-90 ${sigue?.boton ? 'border-2 border-current' : 'bg-[#140A04] text-[#FFE7D6]'}`}>
                 Listo, pasar al siguiente<ArrowRight className="h-4 w-4" />
               </button>
               <button type="button" onClick={() => { setSelId(ahora.id); setAbierto(!(abierto && selId === ahora.id)); }} aria-expanded={abierto && selId === ahora.id}
                 className="inline-flex h-11 items-center gap-1.5 rounded-xl border-2 border-current px-4 text-sm font-semibold hover:bg-black/5">
                 {abierto && selId === ahora.id ? 'Cerrar' : 'Ver qué incluye'}<ChevronDown className={`h-4 w-4 transition ${abierto && selId === ahora.id ? 'rotate-180' : ''}`} />
               </button>
+              {/* En el celular "Después viene" se pliega: los 15 pasos quedan a un toque */}
+              <button type="button" onClick={() => setVerMapa((v) => !v)} aria-expanded={verMapa} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold underline-offset-2 hover:underline md:hidden">
+                {verMapa ? 'Ocultar los pasos' : `Ver los ${PASOS_CAMINO.length} pasos`}
+              </button>
+              {trabado && (
+                <label className="ml-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="checkbox" className="h-4 w-4" checked={trabado.on} onChange={(ev) => trabado.onToggle(ev.target.checked)} />Está trabado
+                </label>
+              )}
             </div>
           )}
         </div>
-        <div className="cd-card flex flex-col gap-2 p-4">
+        <div className="cd-card hidden flex-col gap-2 p-4 md:flex">
           <p className="cd-eyebrow">Después viene</p>
           {siguientes.length === 0 && <p className="text-sm text-[var(--text-tertiary)]">Nada más en el camino.</p>}
           {siguientes.map((p, i) => (
