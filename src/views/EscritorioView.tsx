@@ -71,8 +71,8 @@ export const EscritorioView: React.FC<{
     const hasta = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA');
     const nombre = (id?: string) => projects.find((p) => p.id === id)?.clientName;
     const items: { id: string; fecha: string; hora?: string; titulo: string; sub?: string; tipo: 'reunion' | 'personal' | 'tarea' | 'revisar'; ir?: string }[] = [
-      // Las reuniones de Google sin título (antes "Reunión" ×4) se ven como "Personal"
-      ...meetings.filter((m) => !m.completed && m.date >= today && m.date <= hasta).map((m) => {
+      // Las reuniones de Google sin título son tu calendario personal: no ocupan lugar acá (están en Calendario)
+      ...meetings.filter((m) => !m.completed && m.date >= today && m.date <= hasta && !esReunionPersonal(m)).map((m) => {
         const personal = esReunionPersonal(m);
         return { id: m.id, fecha: m.date, hora: m.time, titulo: personal ? 'Personal' : m.title, sub: nombre(m.projectId), tipo: (personal ? 'personal' : 'reunion') as 'personal' | 'reunion', ir: m.projectId ? `/clientes/${m.projectId}` : undefined };
       }),
@@ -208,12 +208,12 @@ export const EscritorioView: React.FC<{
                   <Anillo valor={avance} centro={paso ? String(paso.n) : pausa ? '‖' : '·'} apagado={pausa} />
                   <div className="min-w-0 flex-1">
                     {/* Sin cortar el nombre: si es largo, baja de línea */}
-                    <button type="button" onClick={() => navigate(`/clientes/${p.id}`)} className="block max-w-full break-words text-left font-display text-[20px] font-semibold leading-tight text-[var(--text-primary)] hover:underline sm:text-[22px]">{p.clientName}</button>
+                    <button type="button" onClick={() => navigate(`/clientes/${p.id}`)} className="block max-w-full break-words text-left font-display text-[19px] font-semibold leading-tight text-[var(--text-primary)] hover:underline sm:text-[21px]">{p.clientName}</button>
                     <div className="break-words text-[13px] text-[var(--text-secondary)]">{p.pafClienteId || p.serviceType?.toUpperCase()}{paso ? ` · paso ${paso.n} · ${paso.titulo}` : hito ? ` · ${hitoLabel(hito)}` : ''}</div>
+                    <div className="mt-1.5">{pausa
+                      ? <span className="cd-chip shrink-0" style={{ background: 'var(--bg-surface-muted)', color: 'var(--text-secondary)' }}>Pausado</span>
+                      : <span className="cd-chip shrink-0 gap-1.5" style={{ background: `${luz.color}24`, color: luz.color }} title={salud.motivos.map((m) => m.texto).join(' · ') || 'Al día'}><span className="h-2 w-2 rounded-full" style={{ background: luz.color }} />{luz.label}</span>}</div>
                   </div>
-                  {pausa
-                    ? <span className="cd-chip shrink-0" style={{ background: 'var(--bg-surface-muted)', color: 'var(--text-secondary)' }}>Pausado</span>
-                    : <span className="cd-chip shrink-0 gap-1.5" style={{ background: `${luz.color}24`, color: luz.color }} title={salud.motivos.map((m) => m.texto).join(' · ') || 'Al día'}><span className="h-2 w-2 rounded-full" style={{ background: luz.color }} />{luz.label}</span>}
                 </div>
                 {!pausa && salud.motivos[0] && <p className="-mt-2 text-xs" style={{ color: luz.color }}>{salud.motivos[0].texto}{salud.motivos.length > 1 ? ` (+${salud.motivos.length - 1})` : ''}</p>}
                 {paso && !pausa && (
