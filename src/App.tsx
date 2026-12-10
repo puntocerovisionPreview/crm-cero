@@ -2876,7 +2876,7 @@ export default function App() {
         title: task ? task.title : 'Detalle de Tarea',
         subtitle: task?.projectName ? `Estudio: ${task.projectName}` : 'Tarea de la Agenda',
         breadcrumbs: [
-          { label: 'Agenda', path: '/agenda' },
+          { label: 'Hoy', path: '/hoy' },
           { label: task ? task.title : 'Tarea' },
         ],
         showBackButton: true,
@@ -2891,7 +2891,7 @@ export default function App() {
         title: meeting ? meeting.title : 'Detalle de Reunión',
         subtitle: meeting?.time ? `Hora: ${meeting.time} hs` : 'Reunión agendada',
         breadcrumbs: [
-          { label: 'Agenda', path: '/agenda' },
+          { label: 'Hoy', path: '/hoy' },
           { label: meeting ? meeting.title : 'Reunión' },
         ],
         showBackButton: true,
@@ -3350,6 +3350,10 @@ export default function App() {
           tasks={tasks}
           meetings={meetings}
           projects={projects}
+          missions={weeklyGoals as WeeklyMission[]}
+          allNotes={notes}
+          onNavigate={navigate}
+          privacyMode={privacyMode}
           onBack={() => goBack()}
           onNavigateToProject={(projId) => navigate(`/clientes/${projId}`)}
           onToggleTask={handleToggleTask}
@@ -3375,6 +3379,10 @@ export default function App() {
           tasks={tasks}
           meetings={meetings}
           projects={projects}
+          missions={weeklyGoals as WeeklyMission[]}
+          allNotes={notes}
+          onNavigate={navigate}
+          privacyMode={privacyMode}
           onBack={() => goBack()}
           onNavigateToProject={(projId) => navigate(`/clientes/${projId}`)}
           onToggleTask={handleToggleTask}
