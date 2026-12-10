@@ -3,8 +3,12 @@ import { ArrowRight, Check, ChevronDown, FileText, Folder, Phone, Send, X } from
 import type { DocumentPrefill } from '../components/DocumentEditorModal';
 import { Project, Prospect } from '../types';
 import { useProspecting } from '../prospecting/useProspecting';
-import { recordProspectAction, updateProspect } from '../prospecting/store';
-import { prospectToProject } from '../prospecting/convert';
+import { recordProspectAction, recordWithUndo, updateProspect } from '../prospecting/store';
+import { ganarCliente } from '../prospecting/ganar';
+import { LABELS } from '../prospecting/labels';
+import { Sheet } from '../components/Sheet';
+import { CallScheduler } from '../components/CallScheduler';
+import { UndoToast } from '../components/ProspectBoard';
 import { ProspectAction } from '../prospecting/core';
 import { PIPELINE_COLUMNS, PipelineColumn, PipelineItem, buildPipeline, openTotals } from '../utils/pipeline';
 import { EmbudoMes, FilaEmbudo, Interes, MOMENTOS, PASOS_EMBUDO, embudoDelMes, etapaDeLead, etapaDeProspecto, interesDeProject } from '../utils/ventaEtapas';
@@ -15,7 +19,7 @@ import { playTaskDone } from '../utils/sound';
 interface Props {
   projects: Project[];
   privacyMode?: boolean;
-  onAddProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onAddProject: (project: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => unknown;
   onUpdateProject: (id: string, updates: Partial<Project>) => void;
   onNavigate: (path: string) => void;
   showToast?: (msg: string) => void;
@@ -32,6 +36,11 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
   const [editingCarpeta, setEditingCarpeta] = useState<string | null>(null);
   const [openEtapa, setOpenEtapa] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Ventanas: agendar llamada (el mismo agendador de Prospección), motivo de "Perdido" y confirmar "Ganado"
+  const [callFor, setCallFor] = useState<Prospect | null>(null);
+  const [lostFor, setLostFor] = useState<PipelineItem | null>(null);
+  const [wonFor, setWonFor] = useState<PipelineItem | null>(null);
+  const [undo, setUndo] = useState<{ text: string; run: () => Promise<void> } | null>(null);
 
   const items = useMemo(() => buildPipeline(prospects || [], projects, today), [prospects, projects, today]);
   const embudo = useMemo(() => embudoDelMes(events, prospects || [], projects, today.slice(0, 7)), [events, prospects, projects, today]);
@@ -65,25 +74,38 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
   const totals = useMemo(() => openTotals(items), [items]);
   const contacting = (prospects || []).filter(p => p.stage === 'contactado').length;
 
-  const act = async (item: PipelineItem, action: 'call' | 'proposal_sent' | 'won' | 'lost') => {
+  const act = async (item: PipelineItem, action: 'call' | 'proposal_sent' | 'won' | 'lost', note?: string) => {
     hapticFeedback.medium();
     setBusy(item.id);
     try {
       if (item.kind === 'prospect' && item.prospect) {
         if (action === 'won') {
-          onAddProject(prospectToProject(item.prospect, today));
+          // Mismo camino que en Prospección: crea la ficha una sola vez y marca la etapa
           playTaskDone();
+          await ganarCliente(item.prospect, {
+            projects,
+            today,
+            addProject: onAddProject,
+            registrar: (pp) => recordProspectAction(pp, 'won', today, settings),
+            vincular: (id, projectId) => updateProspect(id, { convertedProjectId: projectId }),
+          });
+        } else if (action === 'lost') {
+          const run = await recordWithUndo(item.prospect, 'lost', today, settings, note || 'Desde el tablero de oportunidades');
+          setUndo({ text: `${item.title}: perdido`, run });
+        } else {
+          await recordProspectAction(item.prospect, action as ProspectAction, today, settings);
         }
-        await recordProspectAction(item.prospect, action as ProspectAction, today, settings, action === 'lost' ? 'Desde el tablero de oportunidades' : undefined);
       } else if (item.project) {
         if (action === 'won') {
           onUpdateProject(item.id, { isLead: false, status: 'En curso', lastContactDate: today, wonAt: today });
           playTaskDone();
         } else if (action === 'lost') {
-          onUpdateProject(item.id, { archived: true });
+          const id = item.id;
+          onUpdateProject(id, { archived: true });
+          setUndo({ text: `${item.title}: perdido`, run: async () => onUpdateProject(id, { archived: false }) });
         }
       }
-      if (action === 'won') showToast?.(`¡${item.title} es cliente!`);
+      if (action === 'won') showToast?.(`¡${item.title} es cliente! Ya está en Clientes.`);
     } catch (err) {
       showToast?.(`No se guardó: ${(err as Error).message}`);
     } finally {
@@ -104,7 +126,7 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
     return (
       <div className="flex flex-wrap gap-1.5">
         {col === 'conversacion' && item.kind === 'prospect' && (
-          <button type="button" disabled={busy === item.id} onClick={() => act(item, 'call')} className={`${btn} bg-[var(--bg-surface-muted)] text-[var(--text-primary)]`}>
+          <button type="button" disabled={busy === item.id} onClick={() => item.prospect && setCallFor(item.prospect)} className={`${btn} bg-[var(--bg-surface-muted)] text-[var(--text-primary)]`}>
             <Phone className="w-3.5 h-3.5" aria-hidden /> Llamada
           </button>
         )}
@@ -134,10 +156,10 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
             <FileText className="w-3.5 h-3.5" aria-hidden /> Presupuesto
           </button>
         )}
-        <button type="button" disabled={busy === item.id} onClick={() => act(item, 'won')} className={`${btn} bg-[#34C759] text-white`}>
+        <button type="button" disabled={busy === item.id} onClick={() => setWonFor(item)} className={`${btn} bg-[var(--semantic-green)] text-white`}>
           <Check className="w-3.5 h-3.5" aria-hidden /> Ganado
         </button>
-        <button type="button" disabled={busy === item.id} onClick={() => act(item, 'lost')} className={`${btn} text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]`}>
+        <button type="button" disabled={busy === item.id} onClick={() => setLostFor(item)} className={`${btn} text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)]`}>
           <X className="w-3.5 h-3.5" aria-hidden /> Perdido
         </button>
       </div>
@@ -176,6 +198,38 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
         </button>
       )}
 
+      {callFor && (
+        <Sheet onClose={() => setCallFor(null)} label={`Llamada con ${callFor.studio || callFor.name}`}>
+          <div className="p-4">
+            <CallScheduler
+              prospect={callFor}
+              onAct={(p, a, n) => recordProspectAction(p, a, today, settings, n)}
+              onClose={() => setCallFor(null)}
+            />
+          </div>
+        </Sheet>
+      )}
+      {lostFor && <LostSheet item={lostFor} onClose={() => setLostFor(null)} onConfirm={(reason) => { const it = lostFor; setLostFor(null); act(it, 'lost', reason); }} />}
+      {wonFor && (
+        <Sheet onClose={() => setWonFor(null)} label={`¿Cerraste con ${wonFor.title}?`}>
+          <div className="p-5 space-y-4">
+            <div>
+              <h2 className="text-[18px] font-semibold text-[var(--text-primary)] pr-8">¿Cerraste con {wonFor.title}?</h2>
+              <p className="text-[14px] text-[var(--text-secondary)]">{wonFor.kind === 'prospect' ? 'Se crea su ficha en Clientes (si no la tenía) y sale de Oportunidades.' : 'Pasa de posible a cliente.'}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { const it = wonFor; setWonFor(null); act(it, 'won'); }} className="h-11 px-4 rounded-[12px] text-[15px] font-semibold text-white bg-[var(--semantic-green)] flex items-center gap-2 cursor-pointer">
+                <Check className="w-4 h-4" aria-hidden /> Sí, {LABELS.cliente.toLowerCase()}
+              </button>
+              <button type="button" onClick={() => setWonFor(null)} className="h-11 px-4 rounded-[12px] text-[15px] font-medium border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer">
+                Todavía no
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+      {undo && <UndoToast text={undo.text} onUndo={() => { undo.run().catch(() => undefined); setUndo(null); }} onDone={() => setUndo(null)} />}
+
       <div className="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar">
         {PIPELINE_COLUMNS.map(col => {
           const colItems = items.filter(i => i.column === col.key);
@@ -196,7 +250,7 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
                     <li key={`${item.kind}-${item.id}`} className="rounded-[14px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3 space-y-2 shadow-[var(--shadow-card)]">
                       <button
                         type="button"
-                        onClick={() => onNavigate(item.kind === 'lead' ? `/clientes/${item.id}` : '/prospeccion')}
+                        onClick={() => onNavigate(item.kind === 'lead' ? `/clientes/${item.id}` : `/prospeccion?p=${encodeURIComponent(item.id)}`)}
                         className="w-full text-left cursor-pointer"
                       >
                         <span className="block text-[15px] font-semibold text-[var(--text-primary)] truncate">{item.title}</span>
@@ -222,7 +276,7 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
                             <option value="ARS">$</option>
                           </select>
                           <input name="valor" autoFocus inputMode="numeric" defaultValue={item.value || ''} aria-label="Valor" placeholder="Valor" className="flex-1 min-w-0 h-8 rounded-[8px] bg-[var(--bg-surface-muted)] border-0 px-2 text-[14px] tabular-nums" />
-                          <button type="submit" className="h-8 px-2.5 rounded-[8px] bg-[var(--accent)] text-white text-[12px] font-semibold">OK</button>
+                          <button type="submit" className="h-8 px-2.5 rounded-[8px] bg-[var(--accent)] text-[var(--on-accent)] text-[12px] font-semibold">OK</button>
                         </form>
                       ) : (
                         <button
@@ -266,6 +320,52 @@ export const PipelineView: React.FC<Props> = ({ projects, privacyMode, onAddProj
         })}
       </div>
     </div>
+  );
+};
+
+// ---------------- "Perdido": por qué (opcional) ----------------
+
+const LOST_REASONS = ['Precio', 'No es el momento', 'Eligió a otro', 'Dejó de responder', 'No era lo que buscaba'];
+
+const LostSheet: React.FC<{ item: PipelineItem; onClose: () => void; onConfirm: (reason?: string) => void }> = ({ item, onClose, onConfirm }) => {
+  const [reason, setReason] = useState<string>('');
+  return (
+    <Sheet onClose={onClose} label={`¿Por qué se perdió ${item.title}?`}>
+      <div className="p-5 space-y-4">
+        <div>
+          <h2 className="text-[18px] font-semibold text-[var(--text-primary)] pr-8">¿Por qué se perdió {item.title}?</h2>
+          <p className="text-[14px] text-[var(--text-secondary)]">Es opcional. Sirve para ver en Métricas por qué se pierden.</p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {LOST_REASONS.map(r => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setReason(x => (x === r ? '' : r))}
+              aria-pressed={reason === r}
+              className={`h-9 px-3 rounded-full text-[13px] font-medium border cursor-pointer ${reason === r ? 'bg-[var(--text-primary)] text-[var(--bg-app)] border-transparent' : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'}`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <input
+          value={LOST_REASONS.includes(reason) ? '' : reason}
+          onChange={e => setReason(e.target.value)}
+          placeholder="Otro motivo (opcional)"
+          aria-label="Otro motivo"
+          className="w-full h-10 px-3 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
+        />
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => onConfirm(reason.trim() || undefined)} className="h-11 px-4 rounded-[12px] text-[15px] font-semibold text-white bg-[var(--semantic-red)] flex items-center gap-2 cursor-pointer">
+            <X className="w-4 h-4" aria-hidden /> Marcar como perdido
+          </button>
+          <button type="button" onClick={onClose} className="h-11 px-4 rounded-[12px] text-[15px] font-medium border border-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer">
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </Sheet>
   );
 };
 
@@ -376,7 +476,7 @@ const VentaBox: React.FC<{
           }}
         >
           <input name="carpeta" autoFocus defaultValue={carpeta || ''} aria-label="Link de la carpeta en Drive" placeholder="Pegá el link de Drive" className="flex-1 min-w-0 h-8 rounded-[8px] bg-[var(--bg-surface-muted)] border-0 px-2 text-[13px]" />
-          <button type="submit" className="h-8 px-2.5 rounded-[8px] bg-[var(--accent)] text-white text-[12px] font-semibold">OK</button>
+          <button type="submit" className="h-8 px-2.5 rounded-[8px] bg-[var(--accent)] text-[var(--on-accent)] text-[12px] font-semibold">OK</button>
         </form>
       )}
 
