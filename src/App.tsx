@@ -182,6 +182,7 @@ import { RepairTaskLinksModal } from './components/RepairTaskLinksModal';
 import { StudioPaymentSettingsModal } from './components/StudioPaymentSettingsModal';
 import { RegisterPaymentModal } from './components/RegisterPaymentModal';
 import { quickAddTypeForPath } from './utils/sectors';
+import { getUiPreferences } from './utils/uiPreferences';
 import { resolveTaskProject } from './utils/taskProject';
 import { getProjectPayments } from './utils/paymentPlans';
 import { Sparkles } from 'lucide-react';
@@ -1001,6 +1002,9 @@ export default function App() {
       );
 
       if (isTyping) return;
+
+      // Con Cerebro oculto, g, n y 4 no llevan a una pantalla que no ves
+      if (['g', 'n', '4'].includes(e.key.toLowerCase()) && getUiPreferences().hideCerebro) return;
 
       // '?' -> Keyboard shortcuts modal
       if (e.key === '?') {
@@ -4627,7 +4631,7 @@ export default function App() {
           else if (tab === 'calendario') navigate('/calendario');
           else if (tab === 'web') navigate('/clientes/web');
           else if (tab === 'paf') navigate('/clientes/paf');
-          else if (tab === 'ingresos') navigate('/finanzas');
+          else if (tab === 'ingresos') navigate('/dinero');
           else navigate('/clientes');
         }}
         onOpenProject360={(p) => {

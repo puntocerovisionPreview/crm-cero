@@ -26,7 +26,7 @@ const money = (n: number, c: string, privacy?: boolean) =>
 
 export const isSentPayment = (p: MercadoPagoIncomingPayment) => p.direction === 'enviado';
 
-// Pagos de Mercado Pago sin registrar, separados en "Te pagaron" y "Pagaste vos" (aparece solo si hay alguno)
+// Pagos de Mercado Pago sin registrar, separados en "Te pagaron" y "Pagaste vos" (sin pendientes, una línea con "Buscar")
 export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegister, onRegisterSent, onIgnore }) => {
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -69,13 +69,36 @@ export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegi
           : 'No hay pagos nuevos.'
       );
     } catch (err) {
-      setNote((err as Error).message);
+      console.warn('Mercado Pago:', (err as Error).message);
+      setNote('No pude hablar con Mercado Pago. Probá en un rato.');
     } finally {
       setSyncing(false);
     }
   };
 
-  if (pending.length === 0) return null;
+  // Sin pendientes: una línea mínima, para poder pedirle a Mercado Pago que busque
+  if (pending.length === 0) {
+    return (
+      <section className="mb-4 rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 flex items-center gap-3" aria-label="Mercado Pago">
+        <span className="w-7 h-7 rounded-full bg-[#009EE3]/12 text-[#009EE3] flex items-center justify-center shrink-0">
+          <Wallet className="w-4 h-4" aria-hidden />
+        </span>
+        <p className="flex-1 min-w-0 text-[14px] text-[var(--text-secondary)] truncate" aria-live="polite">
+          <span className="font-semibold text-[var(--text-primary)]">Mercado Pago</span> · {note || 'al día'}
+        </p>
+        <button
+          type="button"
+          onClick={syncNow}
+          disabled={syncing}
+          className="min-h-[40px] px-3 rounded-full flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] disabled:opacity-50 cursor-pointer"
+          title="Buscar pagos nuevos"
+        >
+          {syncing ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden /> : <RefreshCw className="w-4 h-4" aria-hidden />}
+          <span>Buscar</span>
+        </button>
+      </section>
+    );
+  }
 
   const summary = [
     received.length ? `${received.length} ${received.length === 1 ? 'cobro' : 'cobros'} para registrar` : '',
@@ -131,7 +154,7 @@ export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegi
                 <button
                   type="button"
                   onClick={() => onRegister(p)}
-                  className="h-8 px-3.5 rounded-full bg-[var(--accent)] text-white text-[13px] font-semibold shrink-0"
+                  className="h-8 px-3.5 rounded-full btn-solid-primary text-[13px] font-semibold shrink-0"
                 >
                   Registrar
                 </button>

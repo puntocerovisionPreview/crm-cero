@@ -109,3 +109,32 @@ describe('barra del celular y "+" por sección', () => {
     expect(quickAddTypeForPath('/inicio')).toBe('tarea');
   });
 });
+
+import { readFileSync } from 'node:fs';
+import { ATAJOS, atajosVisibles } from '../src/utils/shortcuts';
+
+describe('una sola lista de atajos, igual a las teclas reales', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  const inicio = app.indexOf('Global Desktop Keyboard Shortcuts Listener');
+  const handler = app.slice(inicio, app.indexOf('window.addEventListener', inicio));
+  const reales = new Set(
+    [...handler.matchAll(/e\.key(?:\.toLowerCase\(\))? === '([^']+)'/g)].map(m => m[1].toUpperCase())
+  );
+  const listadas = new Set(ATAJOS.flatMap(g => g.items.map(a => a.key)).filter(k => k.length === 1).map(k => k.toUpperCase()));
+
+  it('cada tecla de la lista existe de verdad', () => {
+    for (const k of listadas) expect(reales.has(k), `la tecla ${k} está en la lista pero no en App.tsx`).toBe(true);
+  });
+  it('cada tecla real está en la lista', () => {
+    for (const k of reales) {
+      if (k === 'ESCAPE' || k === 'K' || k === 'J') continue; // Esc, ⌘K y ⌘J van con su nombre
+      expect(listadas.has(k), `la tecla ${k} anda pero no está en la lista`).toBe(true);
+    }
+  });
+  it('con Cerebro oculto no se muestran sus atajos', () => {
+    const keys = atajosVisibles(true).flatMap(g => g.items.map(a => a.key));
+    expect(keys).not.toContain('G');
+    expect(keys).not.toContain('N');
+    expect(keys).not.toContain('4');
+  });
+});
