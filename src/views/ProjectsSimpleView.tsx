@@ -180,7 +180,7 @@ export const ProjectsSimpleView: React.FC<Props> = ({
   const [directoryTab, setDirectoryTab] = useState<'proyectos' | 'clientes'>('proyectos');
   const [serviceMode, setServiceMode] = useState<'web' | 'paf' | 'all' | 'extra'>(initialServiceMode);
   const [includeWebInTarget, setIncludeWebInTargetState] = useState<boolean>(() => getHorizonIncludeWebInTarget());
-  const targetGoalARS = getHorizonTargetGoalARS();
+  const targetGoalARS = getHorizonTargetGoalARS(usdRate);
 
   const handleToggleIncludeWeb = () => {
     hapticFeedback.light();

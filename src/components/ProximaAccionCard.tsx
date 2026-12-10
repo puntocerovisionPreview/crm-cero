@@ -7,12 +7,17 @@ export const RESPONSABLE_ACCION: Record<ProximaAccion['responsable'], string> = 
 
 /** En qué está el cliente para la lista: lo uso para filtrar y ordenar */
 export type EstadoCliente = 'bloqueado' | 'mi_accion' | 'esperando' | 'sin_accion';
-export function estadoCliente(p: Pick<Project, 'proximaAccion' | 'pafTareas'>, today: string): EstadoCliente {
+export function estadoCliente(p: Pick<Project, 'proximaAccion' | 'pafTareas'> & Partial<Pick<Project, 'pafEntregas'>>, today: string): EstadoCliente {
   const a = p.proximaAccion;
   const revisar = (p.pafTareas || []).some((t) => t.estado === 'enviada');
   if (a?.bloqueado) return 'bloqueado';
   if (revisar || a?.responsable === 'yo' || (a?.fecha && a.fecha < today && a.responsable !== 'cliente')) return 'mi_accion';
   if (a && (a.responsable === 'cliente' || a.responsable === 'cm')) return 'esperando';
+  // PAF y web, sin próxima acción escrita: sale del tablero (lo que nos toca y lo que tiene el estudio)
+  const abiertas = (p.pafTareas || []).filter((t) => t.estado === 'habilitada');
+  const nuestras = abiertas.some((t) => !!t.responsable && t.responsable !== 'estudio') || (p.pafEntregas || []).some((d) => !d.estado);
+  if (nuestras) return 'mi_accion';
+  if (abiertas.some((t) => (t.responsable || 'estudio') === 'estudio')) return 'esperando';
   return 'sin_accion';
 }
 

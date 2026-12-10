@@ -12,6 +12,7 @@ import {
   generateAgreementInstallments, 
   formatCurrencyAmount 
 } from '../utils/paymentPlans';
+import { diferenciaConTotal, hayCuotasConPago, rearmarConservandoPagos } from '../utils/cobrosFicha';
 import { getTodayString } from '../utils/storage';
 import { hapticFeedback } from '../utils/haptics';
 import { 
@@ -73,9 +74,13 @@ export const AgreementEditorView: React.FC<Props> = ({
     currentAgreement.installments || []
   );
 
-  // Regenerate installments based on current settings
-  const handleRegenerateFromType = (newType: BillingAgreementType) => {
+  // Rearma las cuotas con lo que está elegido. Recibe el tipo y la cantidad nuevos como parámetro
+  // (antes leía la cantidad vieja del estado) y nunca pierde lo cobrado.
+  const handleRegenerateFromType = (newType: BillingAgreementType, count: number = installmentsCount) => {
+    if (newType === type && count === installmentsCount && installments.length > 0) return;
+    if (hayCuotasConPago(installments) && !window.confirm('Esto rearma las cuotas. Lo que ya cobraste se mantiene en cada cuota (por número). ¿Seguimos?')) return;
     setType(newType);
+    setInstallmentsCount(count);
     hapticFeedback.light();
 
     const parsedTot = parseFloat(totalAmount) || 0;
@@ -88,13 +93,13 @@ export const AgreementEditorView: React.FC<Props> = ({
       currency,
       startDate,
       endDate: endDate || undefined,
-      installmentsCount,
+      installmentsCount: count,
       monthlyAmount: parsedMonthly,
       dueDayRule: parsedDueDay,
       preferredPaymentMethod,
     });
 
-    setInstallments(generated);
+    setInstallments(rearmarConservandoPagos(installments, generated));
   };
 
   const handleUpdateInstallmentRow = (index: number, updates: Partial<BillingInstallment>) => {
@@ -123,6 +128,8 @@ export const AgreementEditorView: React.FC<Props> = ({
   };
 
   const handleDeleteInstallmentRow = (index: number) => {
+    const fila = installments[index];
+    if (fila && hayCuotasConPago([fila]) && !window.confirm(`"${fila.title}" ya tiene cobros. Si la sacás, lo cobrado deja de figurar en esta cuota. ¿La saco igual?`)) return;
     hapticFeedback.light();
     setInstallments(prev => prev.filter((_, idx) => idx !== index));
   };
@@ -320,8 +327,7 @@ export const AgreementEditorView: React.FC<Props> = ({
                   value={installmentsCount}
                   onChange={e => {
                     const c = parseInt(e.target.value, 10);
-                    setInstallmentsCount(c);
-                    handleRegenerateFromType('cuotas');
+                    handleRegenerateFromType('cuotas', c);
                   }}
                   className="w-full px-3 py-2 rounded-xl bg-[var(--bg-app)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] font-medium"
                 >
@@ -430,6 +436,12 @@ export const AgreementEditorView: React.FC<Props> = ({
               <span>Agregar cuota</span>
             </button>
           </div>
+
+          {type !== 'retainer' && diferenciaConTotal(installments, parseFloat(totalAmount) || 0) !== 0 && (
+            <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] text-[var(--text-primary)]" role="status">
+              Las cuotas suman {formatCurrencyAmount(installments.reduce((s, i) => s + (Number(i.expectedAmount) || 0), 0), currency, true)} y el total dice {formatCurrencyAmount(parseFloat(totalAmount) || 0, currency, true)}. Revisalo antes de guardar.
+            </p>
+          )}
 
           <p className="text-[11px] text-[var(--text-secondary)]">
             Podés personalizar el título, la fecha límite y el monto exacto de cada cuota individualmente según lo acordado con el cliente.

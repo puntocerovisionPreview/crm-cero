@@ -99,6 +99,9 @@ import { ClientTimeline } from '../components/ClientTimeline';
 import { PafCamino } from '../components/PafCamino';
 import { republishIfPublished as republicarPortal } from '../portal/store';
 import { OnboardingTemplateCard } from '../components/OnboardingTemplateCard';
+import { rutaCobroDeCuota } from '../utils/cobrosFicha';
+import { avancePaf, ultimoContacto } from '../utils/fichaCliente';
+import { EVENTO_CRONOMETRO, formatoCronometro, leerCronometro, segundosDesde } from '../utils/cronometro';
 import { History, CalendarDays as IconReunion, ChevronDown as IconPlegar, ListChecks as IconTareas } from 'lucide-react';
 
 interface Props {
@@ -200,6 +203,12 @@ export const ClientDetailView: React.FC<Props> = ({
       hitoTitulo: paf ? ETAPA_HITOS[etapa][(project.pafPortal?.hito || 1) - 1]?.titulo : undefined,
     });
   }, [project, salud, meetings, todayStr]);
+  const contacto = useMemo(() => ultimoContacto(project, meetings, todayStr), [project, meetings, todayStr]);
+  // "+ Reunión" (no PAF): pide fecha y hora antes de crearla (antes la creaba hoy a las 11 en un toque)
+  const [nuevaReunion, setNuevaReunion] = useState<{ fecha: string; hora: string; titulo: string } | null>(null);
+  // Para abrir una parte del panel (Reuniones, Lo que le pedí) desde arriba de la ficha
+  const [pedidoPanel, setPedidoPanel] = useState<{ s: 'reuniones' | 'ahora'; n: number } | null>(null);
+  const cronometro = useCronometroActivo(project.id);
   const paraHoy = useMemo(() => itemsClientesHoy([project], meetings, todayStr).filter((i) => i.tipo !== 'vencidas'), [project, meetings, todayStr]);
 
   // Cuota detail & Agreement editor sub-screens (Dedicated screens, zero popups)
@@ -438,36 +447,23 @@ export const ClientDetailView: React.FC<Props> = ({
   };
 
   const renderPaymentsSection = () => (
-    <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
-      <div className="flex items-center justify-between pb-2 border-b border-zinc-800/80">
+    <section className="cd-card p-4 sm:p-5 space-y-3.5" aria-label="Pagos que entraron">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
         <div className="flex items-center gap-2">
-          <Wallet className="w-4 h-4 text-emerald-400" />
-          <h4 className="text-sm font-bold text-zinc-100">
-            Pagos Reales Registrados ({realPayments.length})
+          <Wallet className="w-4 h-4 text-[var(--semantic-green)]" />
+          <h4 className="font-display text-[15px] font-bold text-[var(--text-primary)]">
+            Pagos que entraron ({realPayments.length})
           </h4>
         </div>
-        <span className="text-xs font-mono font-bold text-emerald-400">
-          Total cobrado: {privacyMode ? '$ ••••••' : formatCurrencyAmount(billing.totalCobrado, billing.currency, true)}
+        <span className="text-xs tabular-nums font-semibold text-[var(--text-secondary)]">
+          Total: {privacyMode ? '$ ••••••' : formatCurrencyAmount(billing.totalCobrado, billing.currency, true)}
         </span>
       </div>
 
       {realPayments.length === 0 ? (
-        <div className="p-8 text-center bg-zinc-950/50 rounded-xl border border-dashed border-zinc-800 space-y-2.5">
-          <p className="text-xs text-zinc-400">
-            Todavía no registraste ningún pago para este cliente.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingPayment(null);
-              setShowRegisterPaymentModal(true);
-            }}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5 shadow-md shadow-emerald-600/20 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Registrar primer pago</span>
-          </button>
-        </div>
+        <p className="rounded-xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-tertiary)]">
+          Todavía no entró ningún pago. Cuando te paguen, tocá «Registrar pago» arriba.
+        </p>
       ) : (
         <div className="space-y-2">
           {realPayments.map((p) => {
@@ -478,38 +474,34 @@ export const ClientDetailView: React.FC<Props> = ({
             return (
               <div
                 key={p.id}
-                className="p-3 sm:p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center justify-between gap-3 hover:border-zinc-700 transition"
+                className="p-3 sm:p-3.5 rounded-xl bg-[var(--bg-app)] border border-[var(--border-subtle)] flex items-center justify-between gap-3 hover:border-[var(--border-strong)] transition"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-mono text-xs font-bold text-zinc-100">
+                    <span className="tabular-nums text-sm font-semibold text-[var(--text-primary)]">
                       {privacyMode ? '$ ••••••' : formatCurrencyAmount(p.amount, p.currency, true)}
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 border border-zinc-700 uppercase">
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--bg-surface-muted)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                       {p.method}
                     </span>
-                    {p.invoiced ? (
+                    {p.invoiced && (
                       <span className="text-[10px] px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-400 border border-purple-500/30 font-medium">
                         Facturado
                       </span>
-                    ) : (
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-400 border border-zinc-700">
-                        Pendiente facturar
-                      </span>
                     )}
                     {usdEquiv && (
-                      <span className="text-[10.5px] font-mono text-zinc-400">
+                      <span className="text-[10.5px] tabular-nums text-[var(--text-tertiary)]">
                         ({usdEquiv})
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-zinc-400">
-                    <span className="font-mono text-[11px] text-zinc-500">{p.date}</span>
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <span className="tabular-nums text-[11px] text-[var(--text-tertiary)]">{p.date.split('-').reverse().join('/')}</span>
                     {p.note && (
                       <>
                         <span>•</span>
-                        <span className="text-zinc-300 truncate">{p.note}</span>
+                        <span className="text-[var(--text-secondary)] truncate">{p.note}</span>
                       </>
                     )}
                   </div>
@@ -522,7 +514,7 @@ export const ClientDetailView: React.FC<Props> = ({
                       setEditingPayment(p);
                       setShowRegisterPaymentModal(true);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-xs font-medium transition cursor-pointer"
+                    className="min-h-[36px] px-3 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-medium transition cursor-pointer"
                   >
                     Editar
                   </button>
@@ -542,7 +534,7 @@ export const ClientDetailView: React.FC<Props> = ({
                     className={`p-1.5 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1 active:scale-95 ${
                       deletingPaymentId === p.id
                         ? 'bg-red-600 text-white shadow-md shadow-red-600/30 animate-pulse'
-                        : 'text-zinc-500 hover:text-red-400 hover:bg-red-500/10'
+                        : 'text-[var(--text-tertiary)] hover:text-red-400 hover:bg-red-500/10'
                     }`}
                     title={deletingPaymentId === p.id ? 'Hacé clic de nuevo para confirmar eliminación' : 'Eliminar pago'}
                   >
@@ -555,7 +547,7 @@ export const ClientDetailView: React.FC<Props> = ({
           })}
         </div>
       )}
-    </div>
+    </section>
   );
 
   if (isEditingAgreement) {
@@ -605,7 +597,8 @@ export const ClientDetailView: React.FC<Props> = ({
         onOpenRegisterPayment={(cuota) => {
           setSelectedCuotaId(null);
           if (onNavigate) {
-            onNavigate(`/clientes/${project.id}/cobro/nuevo`);
+            // Lleva la cuota: así el pago queda atado a ella y con lo que falta de monto
+            onNavigate(rutaCobroDeCuota(project.id, cuota));
           } else {
             setEditingPayment(null);
             setShowRegisterPaymentModal(true);
@@ -646,6 +639,12 @@ export const ClientDetailView: React.FC<Props> = ({
   const proximaReunion = clientMeetings.filter((m) => !m.completed && m.date >= todayStr).sort((a, b) => `${a.date}${a.time || ''}`.localeCompare(`${b.date}${b.time || ''}`))[0];
   const fechaCorta = (d: string) => (d === todayStr ? 'Hoy' : d.slice(5).split('-').reverse().join('/'));
   const irATrabajo = () => { setFichaSection('cliente'); setActiveTab('trabajo'); };
+  // PAF y web: las reuniones y lo que le pediste viven en el panel (Trabajo)
+  const abrirPanel = (s: 'reuniones' | 'ahora') => {
+    try { localStorage.setItem('paf_panel_seccion', s); } catch { /* sin almacenamiento */ }
+    setPedidoPanel({ s, n: Date.now() });
+    setFichaSection('portal');
+  };
   const visitaTexto = textoVisita(project, visita, todayStr);
   const vistazo: { key: string; label: string; value: string; hint: string; icon: React.ElementType; tone?: 'warn' | 'good'; on: boolean; go: () => void }[] = [
     ...(isPaf || isWebClient ? [{
@@ -671,11 +670,28 @@ export const ClientDetailView: React.FC<Props> = ({
     },
     {
       key: 'reunion', label: 'Próxima reunión', icon: IconReunion,
-      value: proximaReunion ? `${fechaCorta(proximaReunion.date)}${proximaReunion.time ? ` · ${proximaReunion.time}` : ''}` : 'Sin fecha',
-      hint: proximaReunion ? proximaReunion.title : 'No hay ninguna agendada',
-      on: false, go: irATrabajo,
+      value: proximaReunion ? `${fechaCorta(proximaReunion.date)}${proximaReunion.time ? ` · ${proximaReunion.time}` : ''}` : 'Sin reunión',
+      hint: proximaReunion ? proximaReunion.title : 'Agendar',
+      on: false, go: conPortal ? () => abrirPanel('reuniones') : irATrabajo,
     },
   ];
+
+  // De un vistazo, en una fila de chips (antes 4 tarjetas grandes que repetían lo de abajo)
+  const chipsVistazo = (
+    <div className="flex flex-wrap gap-2" aria-label="De un vistazo">
+      {vistazo.filter((t) => !(conPortal && (t.key === 'portal' || t.key === 'tareas'))).map((t) => {
+        const Icon = t.icon;
+        return (
+          <button key={t.key} type="button" onClick={() => { hapticFeedback.light(); t.go(); }} aria-pressed={t.on} title={t.hint}
+            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-3.5 text-xs transition ${t.on ? 'border-[var(--border-strong)] bg-[var(--bg-surface-muted)]' : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'}`}>
+            <Icon className="h-3.5 w-3.5 text-[var(--text-tertiary)]" aria-hidden />
+            <span className="text-[var(--text-secondary)]">{t.label}</span>
+            <span className={`font-semibold tabular-nums ${t.tone === 'warn' ? 'text-orange-500' : t.tone === 'good' ? 'text-[var(--semantic-green)]' : 'text-[var(--text-primary)]'}`}>{t.value}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-zinc-950 text-zinc-100 animate-in slide-in-from-right-4 duration-150">
@@ -785,6 +801,11 @@ export const ClientDetailView: React.FC<Props> = ({
                     return <span className="cd-chip gap-1.5" style={{ background: `${n.c}24`, color: n.c }} title={salud.motivos.map((m) => m.texto).join(' · ') || 'Al día'}><span className="h-2 w-2 rounded-full" style={{ background: n.c }} />{n.t}</span>;
                   })()}
                 </div>
+                {cronometro !== null && (
+                  <button type="button" onClick={() => { setFichaSection('cliente'); setActiveTab('horas'); }} className="cd-chip mt-1 gap-1.5 bg-[var(--bg-surface-muted)] text-[var(--text-primary)]" title="El cronómetro de Horas sigue andando">
+                    <Clock className="h-3.5 w-3.5" aria-hidden />{formatoCronometro(cronometro)} con {project.clientName}
+                  </button>
+                )}
                 <p className="mt-1 text-sm text-zinc-400">
                   {[project.ownerName, isPaf ? 'Programa PAF' : isWebClient ? 'Web' : null, project.isLead ? 'Posible cliente' : null, (project.startDate || project.createdAt) ? `desde el ${(project.startDate || project.createdAt)!.slice(0, 10).split('-').reverse().slice(0, 2).join('/')}` : null].filter(Boolean).join(' · ')}
                 </p>
@@ -810,7 +831,6 @@ export const ClientDetailView: React.FC<Props> = ({
               </> : <span className="inline-flex min-h-[40px] items-center text-xs text-zinc-500">Sin teléfono cargado</span>}
               {project.websiteUrl && <a href={project.websiteUrl.startsWith('http') ? project.websiteUrl : `https://${project.websiteUrl}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-sm text-zinc-200 hover:bg-zinc-800"><Globe className="w-4 h-4" />Su web</a>}
               {project.instagramUrl && <a href={project.instagramUrl.startsWith('http') ? project.instagramUrl : `https://instagram.com/${project.instagramUrl.replace('@', '')}`} target="_blank" rel="noreferrer" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-sm text-zinc-200 hover:bg-zinc-800"><Instagram className="w-4 h-4" />Instagram</a>}
-              {(isPaf || isWebClient) && <button type="button" onClick={() => setFichaSection('portal')} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-zinc-700 px-4 text-sm text-zinc-200 hover:bg-zinc-800"><Globe className="w-4 h-4" />Su portal</button>}
             </div>
 
             {!project.archived && !project.isLead && !anchoPortal && (
@@ -854,7 +874,7 @@ export const ClientDetailView: React.FC<Props> = ({
                 {paraHoy.map((it, i) => (
                   <li key={`${it.tipo}-${i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                     <p className="min-w-[14rem] flex-1 text-sm text-zinc-100">{(() => { const t = it.texto.replace(`${project.clientName}: `, ''); return t.charAt(0).toUpperCase() + t.slice(1); })()}{it.nota && <span className="text-orange-400"> · {it.nota}</span>}</p>
-                    <button type="button" onClick={() => setFichaSection('portal')} className="shrink-0 rounded-full border border-zinc-600 px-3.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800">
+                    <button type="button" onClick={() => (it.tipo === 'revisar' ? abrirPanel('ahora') : it.tipo === 'reunion' ? abrirPanel('reuniones') : conPortal ? setFichaSection('portal') : irATrabajo())} className="shrink-0 min-h-[36px] rounded-full border border-[var(--border-strong)] px-3.5 py-1 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]">
                       {it.tipo === 'revisar' ? 'Revisarla' : it.tipo === 'reunion' ? 'Prepararla' : it.tipo === 'acuerdos' ? 'Anotar' : it.tipo === 'plan' ? 'Ir al plan' : it.tipo === 'accesos' ? 'Ver accesos' : 'Abrir'}
                     </button>
                   </li>
@@ -867,35 +887,22 @@ export const ClientDetailView: React.FC<Props> = ({
 
         {/* El trabajo: de un vistazo arriba, y las tres partes de la ficha */}
         <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="De un vistazo">
-            {vistazo.map((t) => {
-              const Icon = t.icon;
-              return (
-                <button key={t.key} type="button" onClick={() => { hapticFeedback.light(); t.go(); }} aria-pressed={t.on}
-                  className={`group rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:border-zinc-600 ${t.on ? 'border-zinc-600 bg-zinc-900' : 'border-zinc-800 bg-zinc-900/50'}`}>
-                  <span className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500"><Icon className="h-3.5 w-3.5" aria-hidden />{t.label}</span>
-                  <span className={`mt-1 block truncate text-base font-semibold tabular-nums ${t.tone === 'warn' ? 'text-orange-400' : t.tone === 'good' ? 'text-emerald-400' : 'text-zinc-100'}`}>{t.value}</span>
-                  <span className="block truncate text-[11px] text-zinc-500">{t.hint}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* De un vistazo, en chico. En PAF y web va dentro del panel, debajo de "Ahora" */}
+          {!(conPortal && currentSection === 'portal') && chipsVistazo}
 
-          {/* El camino de PAF, a la vista apenas se abre el cliente (en "Portal" está dentro del panel) */}
+          {/* PAF fuera de Trabajo: el mismo avance (el paso del Camino), en una línea que lleva al paso */}
           {isPaf && currentSection !== 'portal' && (
-            <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={project.pafPortal?.hito}
-              onHito={(hito) => {
-                if (!project.pafPortal) return;
-                const updates = { pafPortal: { ...project.pafPortal, hito } };
-                onUpdateProject(project.id, updates);
-                republicarPortal({ ...project, ...updates }, meetings).catch(() => undefined);
-              }} />
+            <button type="button" onClick={() => setFichaSection('portal')} className="cd-card flex min-h-[44px] w-full items-center gap-3 px-4 text-left">
+              <span className="flex-1 text-sm text-[var(--text-primary)]">{avancePaf(project).label}</span>
+              <span className="text-xs text-[var(--text-secondary)]">Ver el paso</span>
+              <ArrowRight className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
+            </button>
           )}
 
           {/* Las tres partes de la ficha */}
           <nav className={`sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-10 grid grid-cols-3 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/95 p-1 backdrop-blur-md ${isPaf || isWebClient ? 'lg:top-2' : ''}`} aria-label="Partes de la ficha">
             {([
-              { id: 'portal' as FichaSection, label: 'Portal', icon: Globe, hidden: !(isPaf || isWebClient) },
+              { id: 'portal' as FichaSection, label: 'Trabajo', icon: Globe, hidden: !(isPaf || isWebClient) },
               { id: 'cobros' as FichaSection, label: 'Cobros', icon: DollarSign },
               { id: 'cliente' as FichaSection, label: 'Cliente', icon: User },
             ]).filter((t) => !t.hidden).map((t) => {
@@ -924,6 +931,8 @@ export const ClientDetailView: React.FC<Props> = ({
               onDeleteMeeting={onDeleteMeeting}
               onAddTask={onAddTask}
               showAlta={isPaf}
+              seccionPedida={pedidoPanel}
+              resumen={chipsVistazo}
             />
           </div>}
 
@@ -937,14 +946,6 @@ export const ClientDetailView: React.FC<Props> = ({
             incomes={incomes}
             privacyMode={privacyMode}
             onSelectCuota={(id) => setSelectedCuotaId(id)}
-            onOpenRegisterPayment={() => {
-              if (onNavigate) {
-                onNavigate(`/clientes/${project.id}/cobro/nuevo`);
-              } else {
-                setEditingPayment(null);
-                setShowRegisterPaymentModal(true);
-              }
-            }}
             onOpenAgreementEditor={() => setIsEditingAgreement(true)}
           />
           )}
@@ -953,7 +954,7 @@ export const ClientDetailView: React.FC<Props> = ({
           {currentSection === 'cliente' && <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-1.5">
             <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-0.5">
               {(isPaf ? [
-                { id: 'trabajo' as ClientTab, label: `Tus tareas (${clientTasks.filter((t) => !t.completed).length})`, icon: CheckCircle2 },
+                { id: 'trabajo' as ClientTab, label: `Lo mío con ${project.clientName} (${clientTasks.filter((t) => !t.completed).length})`, icon: CheckCircle2 },
                 { id: 'historial' as ClientTab, label: 'Historial', icon: History },
               ] : [
                 { id: 'resumen' as ClientTab, label: 'Resumen', icon: Sparkles },
@@ -1004,7 +1005,7 @@ export const ClientDetailView: React.FC<Props> = ({
                       <span>Resumen Ejecutivo</span>
                     </h3>
                     <p className="text-xs text-zinc-400 mt-0.5">
-                      Estado actual, barra de cobros, próximo paso y semáforo de contacto.
+                      Estado, contacto y cobros. Lo que sigue está arriba, en «Próxima acción».
                     </p>
                   </div>
                   <button
@@ -1018,7 +1019,7 @@ export const ClientDetailView: React.FC<Props> = ({
                 </div>
 
                 {/* 5-Second 3-Grid Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Metric 1: Estado del Proyecto */}
                   <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Estado</span>
@@ -1029,27 +1030,13 @@ export const ClientDetailView: React.FC<Props> = ({
                     <span className="text-[10px] text-zinc-400 block truncate">{statusConfig.description}</span>
                   </div>
 
-                  {/* Metric 2: Próximo Paso */}
-                  <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Próximo paso</span>
-                    {clientTasks.find(t => !t.completed) ? (
-                      <p className="text-xs font-bold text-zinc-100 truncate">
-                        {clientTasks.find(t => !t.completed)?.title}
-                      </p>
-                    ) : (
-                      <p className="text-xs text-emerald-400 font-medium">Sin tareas pendientes</p>
-                    )}
-                    <span className="text-[10px] text-zinc-400 block">
-                      {clientTasks.filter(t => !t.completed).length} tareas en cola
-                    </span>
-                  </div>
-
                   {/* Metric 3: Último Contacto / Semáforo */}
                   <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-1">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Contacto</span>
+                    {/* Calculado (última reunión o contacto anotado), no fijo */}
                     <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                      <span className="text-xs font-bold text-zinc-100">Al día</span>
+                      <span className={`w-2.5 h-2.5 rounded-full ${contacto.tono === 'ok' ? 'bg-emerald-500' : contacto.tono === 'atencion' ? 'bg-amber-400' : contacto.tono === 'riesgo' ? 'bg-rose-500' : 'bg-zinc-500'}`} />
+                      <span className="text-xs font-bold text-zinc-100">{contacto.texto}</span>
                     </div>
                     <div className="flex items-center gap-2 pt-0.5">
                       {project.clientPhone && (
@@ -1269,129 +1256,72 @@ export const ClientDetailView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* 2. COBROS: Unified Billing, Real Payments & Flexible Commitments */}
+            {/* 2. COBROS (dic 2026): orden fijo. Arriba la franja con el único "Registrar pago", después las cuotas,
+                los pagos que entraron y lo demás plegado. */}
             {shownTab === 'cobros' && (
-              <div className="space-y-6 animate-in fade-in duration-150">
-                {/* Puntualidad y Hábitos de Pago del Cliente */}
-                <ClientPaymentHabitsCard
-                  project={project}
-                  incomes={incomes}
-                  privacyMode={privacyMode}
-                />
-
+              <div className="space-y-4 animate-in fade-in duration-150">
                 <CorrerCuotasCard project={project} incomes={incomes} onUpdateProject={onUpdateProject} />
 
-                {/* Actions & Quick Buttons */}
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticFeedback.medium();
-                        setEditingPayment(null);
-                        setShowRegisterPaymentModal(true);
-                      }}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-95 cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.5]" />
-                      <span>Registrar pago</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        hapticFeedback.light();
-                        setCommitmentAmount(billing.saldoPendiente > 0 ? String(billing.saldoPendiente) : '');
-                        setShowAcordarPagoModal(true);
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition border border-zinc-700/70 flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Acordar próximo pago</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSendSmartWhatsApp()}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp de cobro</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowStudioSettings(true)}
-                      className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 transition cursor-pointer border border-zinc-700/60"
-                      title="Configurar datos de cobro (CBU/Alias)"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 1. PAGOS REALES REGISTRADOS */}
                 {renderPaymentsSection()}
 
-                {/* 2. COMPROMISOS Y PRÓXIMOS PAGOS (OPCIONAL) */}
-                <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
-                  <div className="flex items-center justify-between pb-2 border-b border-zinc-800/80">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-amber-400" />
-                      <h4 className="text-sm font-bold text-zinc-100">
-                        Compromisos y Recordatorios de Pago ({billing.commitments.length})
-                      </h4>
+                <details className="cd-card group p-4">
+                  <summary className="flex min-h-[40px] cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-[var(--text-primary)]">
+                    <span>Más: promesas de pago, cómo paga y datos de cobro{billing.commitments.length > 0 && <span className="ml-1.5 text-[var(--text-tertiary)]">({billing.commitments.length})</span>}</span>
+                    <ChevronDown className="h-4 w-4 text-[var(--text-tertiary)] transition group-open:rotate-180" aria-hidden />
+                  </summary>
+                  <div className="mt-3 space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticFeedback.light();
+                          setCommitmentAmount(billing.saldoPendiente > 0 ? String(billing.saldoPendiente) : '');
+                          setShowAcordarPagoModal(true);
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>Anotar una promesa de pago</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => (onOpenStudioPaymentSettings ? onOpenStudioPaymentSettings() : setShowStudioSettings(true))}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        <span>Tus datos de cobro (CBU, alias)</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCommitmentAmount(billing.saldoPendiente > 0 ? String(billing.saldoPendiente) : '');
-                        setShowAcordarPagoModal(true);
-                      }}
-                      className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Acordar pago</span>
-                    </button>
+
+                    {/* Promesas de pago sueltas (para clientes sin acuerdo o algo fuera de las cuotas) */}
+                    <section className="space-y-2" aria-label="Promesas de pago">
+                      <h4 className="text-xs font-semibold text-[var(--text-secondary)]">Promesas de pago sueltas ({billing.commitments.length})</h4>
+                      {billing.commitments.length === 0 ? (
+                        <p className="text-xs text-[var(--text-tertiary)]">Ninguna. Si te dice "te pago el viernes", anotalo acá.</p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {billing.commitments.map((c) => (
+                            <li key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3">
+                              <span className="min-w-0">
+                                <span className="block text-xs font-semibold text-[var(--text-primary)]">{c.title}</span>
+                                <span className="text-[11px] tabular-nums text-[var(--text-secondary)]">
+                                  {c.dueDate ? textoVence(c.dueDate, todayStr) : 'Sin fecha'} · {privacyMode ? '••••' : formatCurrencyAmount(c.amount, billing.currency, true)}
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+
+                    {/* Cómo paga: puntualidad y hábitos */}
+                    <ClientPaymentHabitsCard
+                      project={project}
+                      incomes={incomes}
+                      privacyMode={privacyMode}
+                    />
                   </div>
-
-                  {billing.commitments.length === 0 ? (
-                    <div className="p-4 text-center bg-zinc-950/40 rounded-xl border border-zinc-800/60">
-                      <p className="text-xs text-zinc-500">
-                        Sin compromisos agendados. Podés pactar una fecha de cobro estimada cuando quieras.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {billing.commitments.map((c) => (
-                        <div
-                          key={c.id}
-                          className="p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center justify-between gap-3"
-                        >
-                          <div className="space-y-0.5">
-                            <span className="text-xs font-bold text-zinc-100 block">{c.title}</span>
-                            <span className="text-[11px] font-mono text-zinc-400">
-                              {c.dueDate ? textoVence(c.dueDate, todayStr) : 'Sin fecha'} · {formatCurrencyAmount(c.amount, billing.currency, true)}
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingPayment(null);
-                              setShowRegisterPaymentModal(true);
-                            }}
-                            className="px-3 py-1.5 rounded-xl btn-solid-primary text-xs font-semibold cursor-pointer active:scale-95"
-                          >
-                            Registrar cobro
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                </details>
               </div>
             )}
 
@@ -1537,20 +1467,13 @@ export const ClientDetailView: React.FC<Props> = ({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onAddMeeting({
-                            title: `Reunión con ${project.clientName}`,
-                            date: getTodayString(),
-                            time: '11:00',
-                            completed: false,
-                            projectId: project.id,
-                            projectName: project.clientName,
-                          });
+                          setNuevaReunion({ fecha: getTodayString(), hora: '', titulo: `Reunión con ${project.clientName}` });
                           setTrabajoReunionesOpen(true);
                         }}
                         className="px-2.5 py-1 rounded-lg btn-solid-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
-                        <span>Reunión</span>
+                        <span>Agendar reunión</span>
                       </button>
                       {trabajoReunionesOpen ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                     </div>
@@ -1558,6 +1481,43 @@ export const ClientDetailView: React.FC<Props> = ({
 
                   {trabajoReunionesOpen && (
                     <div className="p-4 border-t border-zinc-800/80 space-y-2">
+                      {nuevaReunion && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!nuevaReunion.fecha || !nuevaReunion.hora) return;
+                            hapticFeedback.success();
+                            onAddMeeting({
+                              title: nuevaReunion.titulo.trim() || `Reunión con ${project.clientName}`,
+                              date: nuevaReunion.fecha,
+                              time: nuevaReunion.hora,
+                              completed: false,
+                              projectId: project.id,
+                              projectName: project.clientName,
+                            });
+                            setNuevaReunion(null);
+                          }}
+                          className="cd-card space-y-2 p-3"
+                          aria-label="Agendar reunión"
+                        >
+                          <input value={nuevaReunion.titulo} onChange={(e) => setNuevaReunion({ ...nuevaReunion, titulo: e.target.value })} aria-label="Título"
+                            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-2 text-sm text-[var(--text-primary)]" />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">Día
+                              <input type="date" required value={nuevaReunion.fecha} onChange={(e) => setNuevaReunion({ ...nuevaReunion, fecha: e.target.value })}
+                                className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 text-xs text-[var(--text-primary)]" />
+                            </label>
+                            <label className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">Hora
+                              <input type="time" required value={nuevaReunion.hora} onChange={(e) => setNuevaReunion({ ...nuevaReunion, hora: e.target.value })}
+                                className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2 text-xs text-[var(--text-primary)]" />
+                            </label>
+                            <span className="flex-1" />
+                            <button type="button" onClick={() => setNuevaReunion(null)} className="h-9 rounded-xl px-3 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">Cancelar</button>
+                            <button type="submit" disabled={!nuevaReunion.fecha || !nuevaReunion.hora} className="btn-solid-primary h-9 px-3.5 text-xs disabled:opacity-40">Agendar</button>
+                          </div>
+                          <p className="text-[11px] text-[var(--text-tertiary)]">Va a tu agenda y a Google Calendar.</p>
+                        </form>
+                      )}
                       {clientMeetings.length === 0 ? (
                         <div className="p-4 text-center bg-zinc-950/40 rounded-xl border border-zinc-800/60 text-xs text-zinc-400">
                           Sin reuniones programadas
@@ -1851,17 +1811,15 @@ export const ClientDetailView: React.FC<Props> = ({
         onSaveRecurring={handleSaveRecurringPlan}
       />
 
-      {/* 3. Studio Payment Settings Modal */}
-      <StudioPaymentSettingsModal
-        isOpen={showStudioSettings}
-        onClose={() => setShowStudioSettings(false)}
-        settings={studioSettings || {}}
-        onSave={(newSettings) => {
-          if (onOpenStudioPaymentSettings) {
-            onOpenStudioPaymentSettings();
-          }
-        }}
-      />
+      {/* 3. Datos de cobro (CBU/Alias): si App da su modal (que guarda), se usa ese; este queda solo de respaldo */}
+      {!onOpenStudioPaymentSettings && (
+        <StudioPaymentSettingsModal
+          isOpen={showStudioSettings}
+          onClose={() => setShowStudioSettings(false)}
+          settings={studioSettings || {}}
+          onSave={() => setShowStudioSettings(false)}
+        />
+      )}
 
       {/* 4. Acordar Próximo Pago Modal */}
       {showAcordarPagoModal && (
@@ -2064,4 +2022,23 @@ function CorrerCuotasCard({ project, incomes, onUpdateProject }: { project: Proj
       )}
     </section>
   );
+}
+
+/** Si hay un cronómetro de Horas andando con este cliente: cuánto lleva (se ve en la ficha) */
+function useCronometroActivo(projectId: string): number | null {
+  const [inicio, setInicio] = useState<number | null>(() => leerCronometro(projectId)?.inicio ?? null);
+  const [, setTick] = useState(0);
+  React.useEffect(() => {
+    const leer = () => setInicio(leerCronometro(projectId)?.inicio ?? null);
+    leer();
+    window.addEventListener(EVENTO_CRONOMETRO, leer);
+    window.addEventListener('storage', leer);
+    return () => { window.removeEventListener(EVENTO_CRONOMETRO, leer); window.removeEventListener('storage', leer); };
+  }, [projectId]);
+  React.useEffect(() => {
+    if (inicio === null) return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [inicio]);
+  return inicio === null ? null : segundosDesde(inicio);
 }

@@ -47,6 +47,8 @@ import { formatWhatsAppUrl } from '../utils/contact';
 import { ETAPAS, temaPorId, type TemaPlantilla } from '../portal/presencia';
 import { CARTA_SOLA, cartaDe, cartasEnUso } from '../portal/pasos';
 import { PafReportes } from './PafReportes';
+import { ControlEntrega } from './ControlEntrega';
+import { crearGuardadoDiferido, esCampoDeTexto } from '../portal/guardadoDiferido';
 import { NumerosEditor, PortalLinksEditor, PortalSectionsToggles } from './PafPortalSettings';
 
 // El portal tal cual lo ve el cliente (se carga solo al abrir la vista previa)
@@ -66,6 +68,10 @@ type Props = {
   onAddTask?: (task: Omit<AgendaTask, 'id' | 'createdAt'>) => void;
   /** Alta con Tally (solo PAF) */
   showAlta?: boolean;
+  /** Abrir una sección desde afuera (ej. "Próxima reunión" de la ficha → Reuniones) */
+  seccionPedida?: { s: 'reuniones' | 'ahora'; n: number } | null;
+  /** Lo de la ficha en chico (por cobrar, próxima reunión), debajo de "Ahora" */
+  resumen?: React.ReactNode;
 };
 
 type Section = 'ahora' | 'plan' | 'reuniones' | 'entregas' | 'portal' | 'ajustes';
@@ -93,7 +99,7 @@ const MAS: { id: Exclude<Adding, null>; label: string; icon: React.ElementType; 
 ];
 
 const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hint: string }> = {
-  ahora: { label: 'Todas las tareas', icon: ListChecks, hint: 'Todo lo que le pediste, por cómo está: revisar lo que terminó, aprobar o pedir ajustes.' },
+  ahora: { label: 'Lo que le pedí', icon: ListChecks, hint: 'Todo lo que le pediste, por cómo está: revisar lo que terminó, aprobar o pedir ajustes.' },
   plan: { label: 'Plan', icon: Route, hint: 'Los temas del método, con su checklist y sus hitos.' },
   reuniones: { label: 'Reuniones', icon: CalendarDays, hint: 'Agendar, mover y anotar lo que acordaron.' },
   entregas: { label: 'Entregas', icon: Package, hint: 'Lo que le mandás. Visible = lo ve en su portal.' },
@@ -106,7 +112,7 @@ const SECTION_INFO: Record<Section, { label: string; icon: React.ElementType; hi
  * rápidas; abajo una sección por vez (Inicio, Tareas, Reuniones, Entregas, Archivos, Ajustes).
  * Todo se guarda solo y, si el portal está publicado, le llega al cliente en segundos.
  */
-export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProject, onAddMeeting, onUpdateMeeting, onToggleMeeting, onDeleteMeeting, onAddTask, showAlta = true }) => {
+export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProject, onAddMeeting, onUpdateMeeting, onToggleMeeting, onDeleteMeeting, onAddTask, showAlta = true, seccionPedida, resumen }) => {
   const [section, setSectionState] = useState<Section>(() => {
     try {
       const guardada = localStorage.getItem('paf_panel_seccion') || 'ahora';
@@ -204,26 +210,69 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
   const info = SECTION_INFO[section];
   const Icon = info.icon;
 
+  // Desde arriba de la ficha (ej. "Próxima reunión"): abre esa sección
+  useEffect(() => {
+    if (seccionPedida) ir(seccionPedida.s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seccionPedida?.n]);
+
+  // En el celular, el tablero y la mesa arrancan plegados: así las tareas quedan más arriba
+  const celu = useCelu();
+  const [verCarriles, setVerCarriles] = useState(false);
+  const [verMesa, setVerMesa] = useState(false);
+  useEffect(() => { if (preset) setVerMesa(true); }, [preset]);
+  const suyasAbiertas = (project.pafTareas || []).filter((t) => t.estado === 'habilitada' && (t.responsable || 'estudio') === 'estudio').length;
+  const nuestrasAbiertas = (project.pafTareas || []).filter((t) => t.estado === 'enviada' || (t.estado === 'habilitada' && t.responsable && t.responsable !== 'estudio')).length + (project.pafEntregas || []).filter((d) => !d.estado).length;
+  // "Está trabado": queda en la próxima acción, que es lo que filtra la lista de clientes
+  const trabado = {
+    on: !!project.proximaAccion?.bloqueado,
+    onToggle: (on: boolean) => {
+      hapticFeedback.light();
+      onUpdateProject(project.id, on
+        ? { proximaAccion: { texto: `Trabado: ${sigue.texto}`, responsable: 'yo', bloqueado: true, actualizada: new Date().toISOString() }, ...conHistorial(project, 'Lo marcó como trabado') }
+        // null (no undefined) para que se borre también en la nube
+        : { proximaAccion: null as unknown as undefined, ...conHistorial(project, 'Ya no está trabado') });
+    },
+  };
+
   return (
     <div className="space-y-4">
+      {/* AHORA (un solo bloque, dic 2026): en PAF el paso del Camino con lo que sigue adentro; en una web, sus 5 etapas y lo que sigue */}
+      {showAlta
+        ? <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })}
+            sigue={{ texto: sigue.texto, detalle: sigue.detalle, boton: sigue.boton, onAccion: sigue.accion ? hacerSigue : undefined }} trabado={trabado} />
+        : <>
+            <WebEtapas hito={portal.draft.hito} rondas={rondasWeb(project)} rondasIncluidas={project.webRondas ?? 2} onHito={(h) => portal.set({ hito: h })} />
+            <PafSigue sigue={sigue} onAccion={hacerSigue} />
+          </>}
+      {resumen}
+
       <PanelHeader portal={portal} project={project} studio={project.clientName} phone={project.clientPhone} preview={verPreview} onTogglePreview={togglePreview} />
       {!ancho && showPreview && portal.published && <PortalPreview portal={portal.published} />}
 
-      {/* Arriba, el camino: en PAF el paso del método; en una web, sus 5 etapas */}
-      {showAlta
-        ? <PafCamino project={project} meetings={meetings} onUpdateProject={onUpdateProject} hitoPortal={portal.draft.hito} onHito={(h) => portal.set({ hito: h })} />
-        : <WebEtapas hito={portal.draft.hito} rondas={rondasWeb(project)} rondasIncluidas={project.webRondas ?? 2} onHito={(h) => portal.set({ hito: h })} />}
-
-      {/* Lo que sigue: una sola cosa, con su botón */}
-      <PafSigue sigue={sigue} onAccion={hacerSigue} />
-
-      {/* Quién mueve: le toca al estudio (con lo del paso a un toque), nos toca, listo */}
+      {/* Quién mueve: le toca al estudio (con lo del paso a un toque), nos toca, listo. En el celular, plegado en una línea */}
+      {celu && (
+        <button type="button" onClick={() => setVerCarriles((v) => !v)} aria-expanded={verCarriles}
+          className="cd-card flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-sm text-[var(--text-primary)]">
+          <span className="flex-1">Le toca a {nombre || 'el estudio'} · <b className="tabular-nums">{suyasAbiertas}</b> <span className="text-[var(--text-tertiary)]">·</span> Nos toca · <b className="tabular-nums">{nuestrasAbiertas}</b></span>
+          <ChevronDown className={`h-4 w-4 text-[var(--text-tertiary)] transition ${verCarriles ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+      )}
+      {(!celu || verCarriles) && <div className="carriles-compactos">
       <PafCarriles project={project} onIr={(d) => ir(SECCION_VIEJA[d] || (d as Section))} sugeridos={sugeridos} quien={nombre || undefined}
         onRecordar={(titulo, fecha) => recordar([{ titulo, fecha }])}
         onEntregar={(id, titulo) => setPreset({ modo: 'entregar', entregaId: id, titulo, n: Date.now() })} />
+      </div>}
 
-      {/* La mesa: entregarle, pedirle o contarle algo, con el WhatsApp listo */}
-      <div className="space-y-2.5">
+      {/* La mesa: entregarle, pedirle o contarle algo, con el WhatsApp listo. En el celular, cerrada en un botón */}
+      {celu && !verMesa && (
+        <button type="button" onClick={() => setVerMesa(true)} aria-expanded={false}
+          className="cd-card flex min-h-[48px] w-full items-center gap-2 px-4 text-left text-sm font-semibold text-[var(--text-primary)]">
+          <Package className="h-4 w-4 text-[#3DD68C]" aria-hidden /><span className="flex-1">Entregar · Pedir · Contar</span><ChevronDown className="h-4 w-4 text-[var(--text-tertiary)]" aria-hidden />
+        </button>
+      )}
+      {(!celu || verMesa) && <div className="space-y-2.5">
+        {celu && <button type="button" onClick={() => setVerMesa(false)} className="text-xs text-[var(--text-secondary)] underline-offset-2 hover:underline">Cerrar la mesa</button>}
         <PafMesa project={project} meetings={meetings} onUpdateProject={onUpdateProject} preset={preset}
           mensajes={armarMensajes(project, portal.published)}
           onCompleto={(m) => quick(m === 'entregar' ? { id: 'entrega', section: 'entregas' } : m === 'pedir' ? { id: 'tarea', section: 'ahora' } : { id: 'anuncio', section: 'portal' })}
@@ -233,8 +282,8 @@ export const PafAdminPanel: React.FC<Props> = ({ project, meetings, onUpdateProj
           ]}
           mas={[...ACCIONES, ...MAS].filter((q) => !['tarea', 'entrega', 'reunion', 'acuerdo'].includes(q.id) && (showAlta || !SOLO_PAF.includes(q.id)))
             .map((q) => ({ id: q.id, label: q.label, icon: q.icon, onClick: () => quick(q) }))} />
-        {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
-      </div>
+      </div>}
+      {adding === 'biblioteca' && <PafBibliotecaPanel project={project} meetings={meetings} onUpdateProject={onUpdateProject} onClose={done} />}
 
       <div className={`grid items-start gap-4 ${ancho && celuAlLado ? 'grid-cols-[minmax(0,1fr)_380px]' : ''}`}>
       {/* Secciones del portal */}
@@ -463,18 +512,20 @@ function SaveBar({ portal }: { portal: ReturnType<typeof usePortalDraft> }) {
   if (published === undefined) return null;
   const hora = (d: Date) => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   const last = savedAt || (published ? new Date(published.actualizadoEn) : null);
-  const state = errors.length ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-red)]" />, text: 'No se publicó: revisá lo que dice arriba' }
+  const state = errors.length ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-red)]" />, text: `No se publicó: ${errors[0]}` }
     : busy || pending ? { icon: <Loader2 className="w-4 h-4 animate-spin text-[var(--text-secondary)]" />, text: 'Guardando…' }
     : !published ? { icon: <Radio className="w-4 h-4 text-[var(--semantic-amber)]" />, text: 'Tu cliente todavía no ve nada' }
-    : dirty ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-amber)]" />, text: 'Hay cambios que tu cliente no ve' }
+    : dirty ? { icon: <CircleAlert className="w-4 h-4 text-[var(--semantic-amber)]" />, text: 'Guardado. Le llega cuando salís del campo' }
     : { icon: <Check className="w-4 h-4 text-[var(--semantic-green)]" />, text: `Guardado · tu cliente lo ve desde las ${last ? hora(last) : ''}` };
+  // El botón aparece solo si hay algo para publicar (o un error para reintentar)
+  const conBoton = !published || dirty || errors.length > 0;
   return (
     <div className="sticky bottom-24 lg:bottom-4 z-10 flex items-center gap-3 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 px-3 py-2.5 shadow-lg shadow-black/40 backdrop-blur" role="status">
       {state.icon}
       <span className="flex-1 min-w-0 text-xs text-[var(--text-primary)]">{state.text}</span>
-      <button type="button" onClick={portal.publish} disabled={busy} className="btn-solid-primary shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
-        {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{published ? 'Guardar y publicar' : 'Publicar portal'}
-      </button>
+      {conBoton && <button type="button" onClick={portal.publish} disabled={busy} className="btn-solid-primary shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs">
+        {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{published ? 'Publicar cambios' : 'Publicar portal'}
+      </button>}
     </div>
   );
 }
@@ -539,6 +590,19 @@ function PortalPreview({ portal }: { portal: PafPortalDoc }) {
       <figcaption className="mt-2 text-center text-[11px] text-[var(--text-tertiary)]">Así lo ve ahora. Se actualiza solo; los botones no hacen nada acá.</figcaption>
     </figure>
   );
+}
+
+/** Celular (menos de 768 px): ahí lo del medio se pliega */
+function useCelu() {
+  const q = '(max-width: 767px)';
+  const [ok, setOk] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setOk(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return ok;
 }
 
 /** Pantalla ancha (desde 1280 px): ahí el celular va al costado */
@@ -711,24 +775,49 @@ function usePortalDraft(project: Project, meetings: AgendaMeeting[], onUpdatePro
   // Solo guarda si algo cambió de verdad (abrir la ficha no escribe nada)
   const snapshot = (d: PafPortalDraft) => { const { publishedAt: _p, ...rest } = d; return JSON.stringify(rest); };
   const lastSaved = useRef(snapshot(current));
+  // Lo último de cada render, para que el guardado diferido (que vive entre renders) use datos frescos
+  const ultimo = useRef({ current, project, meetings, clienteId, published, privados: [] as (string | undefined)[] });
+  ultimo.current = { current, project, meetings, clienteId, published, privados: [pedido?.alta?.carpetaInterna, pedido?.alta?.ficha] };
+  const montado = useRef(true);
+  // Guarda en la ficha a los 2 s sin cambios y publica al salir del campo (no a mitad de palabra)
+  const diferido = useRef<ReturnType<typeof crearGuardadoDiferido> | null>(null);
+  if (!diferido.current) {
+    diferido.current = crearGuardadoDiferido({
+      guardar: () => {
+        const u = ultimo.current;
+        const snap = snapshot(u.current);
+        if (montado.current) setPending(false);
+        if (snap === lastSaved.current) return false;
+        lastSaved.current = snap;
+        onUpdateProject(u.project.id, { pafPortal: { ...u.current, publishedAt: u.project.pafPortal?.publishedAt } });
+        return true;
+      },
+      puedePublicar: () => !!ultimo.current.published,
+      escribiendo: () => typeof document !== 'undefined' && esCampoDeTexto(document.activeElement),
+      publicar: () => {
+        // Si el portal ya está publicado, el cambio se publica solo (sin "Publicar cambios")
+        const u = ultimo.current;
+        const r = portalFromProject(u.project, u.meetings, u.current, u.clienteId, new Date(), u.privados);
+        if ('errors' in r) { if (montado.current) setErrors(r.errors); return; }
+        if (montado.current) setErrors([]);
+        publishPafPortal(r.doc).then(() => { if (montado.current) setSavedAt(new Date()); }).catch(() => { if (montado.current) setErrors(['Se guardó, pero no se pudo actualizar el portal. Tocá «Publicar cambios».']); });
+      },
+    });
+  }
   useEffect(() => {
     const snap = snapshot(current);
-    if (snap === lastSaved.current) { setPending(false); return; }
+    if (snap === lastSaved.current) { if (!diferido.current!.pendiente()) setPending(false); return; }
     setPending(true);
-    const t = setTimeout(() => {
-      lastSaved.current = snap;
-      setPending(false);
-      onUpdateProject(project.id, { pafPortal: { ...current, publishedAt: project.pafPortal?.publishedAt } });
-      // Si el portal ya está publicado, el cambio se publica solo (sin "Publicar cambios")
-      if (published) {
-        const r = portalFromProject(project, meetings, current, clienteId, new Date(), privados);
-        if ('errors' in r) setErrors(r.errors);
-        else { setErrors([]); publishPafPortal(r.doc).then(() => setSavedAt(new Date())).catch(() => setErrors(['Se guardó, pero no se pudo actualizar el portal. Tocá «Guardar y publicar».'])); }
-      }
-    }, 800);
-    return () => clearTimeout(t);
+    diferido.current!.cambio();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
+  // Al salir de un campo de texto se publica; al cerrar la ficha, también
+  useEffect(() => {
+    montado.current = true;
+    const onSalir = (e: FocusEvent) => { if (esCampoDeTexto(e.target)) setTimeout(() => diferido.current?.salirDelCampo(), 0); };
+    document.addEventListener('focusout', onSalir);
+    return () => { document.removeEventListener('focusout', onSalir); diferido.current?.cerrar(); montado.current = false; };
+  }, []);
 
   // Si el portal cambió desde afuera (el alta que completó el estudio, Copiloto, otra pestaña),
   // el borrador lo toma: así el próximo cambio tuyo no publica una versión vieja.
@@ -787,7 +876,7 @@ function usePortalDraft(project: Project, meetings: AgendaMeeting[], onUpdatePro
       await publishPafPortal(result.doc);
       await publishPortalExtras(result.doc.clienteId, { objetivos: portalGoals(panel?.goals), contacto: { whatsapp: config.whatsapp || '' } });
       onUpdateProject(project.id, { pafClienteId: result.doc.clienteId, pafPortal: { ...current, publishedAt: result.doc.actualizadoEn } });
-      lastSaved.current = snapshot(current); setPending(false); setSavedAt(new Date());
+      lastSaved.current = snapshot(current); diferido.current?.limpiar(); setPending(false); setSavedAt(new Date());
       setNotice(altaNueva && project.pafAltaNueva
         ? `Publicado con el ID ${result.doc.clienteId}. Mandale el link del portal: lo primero que ve es "Completá tus datos" y, al mandarlos, se crean sus carpetas.`
         : altaNueva
@@ -1129,10 +1218,9 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
   const vacio = { titulo: '', enlace: '', fecha: '', version: '', decision: '', hasta: '', canal: '' };
   const [f, setF] = useState(vacio);
   const [error, setError] = useState('');
-  // Control antes de mostrarla (no bloquea: es para no olvidarse)
+  // Control antes de mostrarla (no bloquea: es para no olvidarse). Sale siempre: al crearla y al prender "La ve"
   const [controlando, setControlando] = useState<string | null>(null);
-  const [checks, setChecks] = useState<boolean[]>([]);
-  const CONTROL = ['Versión y fecha correctas', 'Arriba está el resumen de lo que entregamos', 'Nada interno: sin notas, ficha, Tally ni borradores', 'Subida a su carpeta › Resultados'];
+  const [controlNueva, setControlNueva] = useState(false);
   const [copiado, setCopiado] = useState<string | null>(null);
   const copiarWhatsapp = (d: PafDelivery) => {
     const texto = avisoEntrega({ nombre: work.contacto || '[nombre]', entrega: d, resultados: work.resultados });
@@ -1143,11 +1231,14 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
   const [laVe, setLaVe] = useState(true);
   const [aBiblioteca, setABiblioteca] = useState(false);
   const [recien, setRecien] = useState<PafDelivery | null>(null);
-  const add = () => {
+  const add = (controlada = false) => {
     if (!f.titulo.trim()) return;
     const enlace = f.enlace.trim() ? safeHttpsUrl(f.enlace) : null;
     if (f.enlace.trim() && !enlace) { setError('El enlace tiene que empezar con https://'); return; }
     setError('');
+    // Si la va a ver, primero el control "Antes de mostrarla"
+    if (laVe && !controlada) { setControlNueva(true); return; }
+    setControlNueva(false);
     const nueva: PafDelivery = {
       id: newItemId(), titulo: f.titulo.trim(), publicada: laVe, estado: 'entregada',
       ...(enlace ? { enlace } : {}), fecha: f.fecha || getTodayString(), ...(f.version.trim() ? { version: f.version.trim() } : {}),
@@ -1193,8 +1284,10 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={laVe} onChange={(e) => setLaVe(e.target.checked)} />Que la vea ya en su portal</label>
           <label className="flex items-center gap-1.5" title="Como borrador, con «nació con» este cliente. Necesita el enlace."><input type="checkbox" checked={aBiblioteca} disabled={!f.enlace.trim()} onChange={(e) => setABiblioteca(e.target.checked)} />Guardar también en la Biblioteca</label>
         </div>
-        <p className="text-[10px] text-[var(--text-tertiary)]">Queda como Entregada (con la fecha de hoy si no ponés otra) y te deja el WhatsApp escrito. Antes, fijate que en el archivo no haya nada interno.</p>
-        <button type="button" onClick={add} className="btn-solid-primary px-3 py-1.5 text-xs">Entregar</button>
+        <p className="text-[10px] text-[var(--text-tertiary)]">Queda como Entregada (con la fecha de hoy si no ponés otra) y te deja el WhatsApp escrito.</p>
+        {controlNueva
+          ? <ControlEntrega accion="Entregar" onConfirmar={() => add(true)} onCancelar={() => setControlNueva(false)} />
+          : <button type="button" onClick={() => add()} disabled={!f.titulo.trim()} className="btn-solid-primary px-3 py-1.5 text-xs disabled:opacity-40">{laVe ? 'Entregar' : 'Guardar oculta'}</button>}
       </div>}
       {work.deliveries.length > 0 && (
         <ul className="space-y-1.5">
@@ -1218,21 +1311,12 @@ function Deliveries({ work, showForm = true, onDone }: { work: Work; showForm?: 
                 </select>
                 <label className="flex items-center gap-1 text-[10px] text-[var(--text-secondary)]"><input type="checkbox" checked={d.publicada} onChange={(e) => {
                   if (!e.target.checked) { update(d.id, { publicada: false }); return; }
-                  setControlando(d.id); setChecks(CONTROL.map(() => false));
+                  setControlando(d.id);
                 }} />La ve</label>
                 <button type="button" aria-label={`Borrar ${d.titulo}`} onClick={() => window.confirm(`¿Borrar la entrega "${d.titulo}"?`) && work.saveDeliveries(work.deliveries.filter((x) => x.id !== d.id))} className="text-[var(--text-tertiary)] hover:text-[var(--semantic-red)]"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
               {controlando === d.id && (
-                <div className="rounded-lg border border-amber-400/30 bg-amber-400/[0.04] p-2 space-y-1">
-                  <p className="text-[11px] font-semibold text-[var(--text-primary)]">Antes de mostrarla</p>
-                  {CONTROL.map((c, i) => (
-                    <label key={c} className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]"><input type="checkbox" checked={!!checks[i]} onChange={(e) => setChecks((x) => x.map((v, j) => (j === i ? e.target.checked : v)))} />{c}</label>
-                  ))}
-                  <div className="flex gap-2 pt-1">
-                    <button type="button" onClick={() => { update(d.id, { publicada: true }); setControlando(null); }} className="btn-solid-primary px-2.5 py-1 text-[11px]">{checks.every(Boolean) ? 'Mostrarla' : 'Mostrarla igual'}</button>
-                    <button type="button" onClick={() => setControlando(null)} className="text-[11px] text-[var(--text-secondary)]">Cancelar</button>
-                  </div>
-                </div>
+                <ControlEntrega onConfirmar={() => { update(d.id, { publicada: true }); setControlando(null); }} onCancelar={() => setControlando(null)} />
               )}
             </li>
           ))}

@@ -6,9 +6,11 @@ import { ETAPAS, type Etapa } from '../portal/presencia';
 import { RESPONSABLE_ACCION, estadoCliente } from '../components/ProximaAccionCard';
 import { saludCliente, textoVisita } from '../portal/salud';
 import { useVisitas } from '../portal/useVisitas';
+import { getHorizonCapacity } from '../utils/horizon';
 
 const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-const CAPACIDAD = 4; // estudios activos a la vez (lo que declara la oferta)
+// Estudios activos a la vez: la misma capacidad que se edita en Horizonte
+const CAPACIDAD_POR_DEFECTO = 4;
 const DOT: Record<string, string> = { bloqueado: 'bg-rose-500', mi_accion: 'bg-amber-500', esperando: 'bg-sky-500', sin_accion: 'bg-zinc-400' };
 
 const esPaf = (p: Project) => getServiceType(p.projectType) === 'paf' || p.serviceType === 'paf';
@@ -28,6 +30,7 @@ function diasSinMovimiento(p: Project, meetings: AgendaMeeting[], today: string)
 export const ClientsBoard: React.FC<{ projects: Project[]; meetings: AgendaMeeting[]; onNavigate: (path: string) => void }> = ({ projects, meetings, onNavigate }) => {
   const today = new Date().toLocaleDateString('en-CA');
   const visitas = useVisitas();
+  const CAPACIDAD = getHorizonCapacity() || CAPACIDAD_POR_DEFECTO;
   const activos = projects.filter((p) => !p.archived && !p.isLead);
   const pafActivos = activos.filter((p) => esPaf(p) && !p.ejemplo);
   const columnas: { id: Etapa | 'web'; label: string; items: Project[] }[] = [

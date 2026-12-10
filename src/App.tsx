@@ -3423,7 +3423,7 @@ export default function App() {
       const q = currentRoute.query || {};
       const prefillCuotaId = q.cuotaId;
       const prefillAmount = q.monto ? Number(q.monto) : undefined;
-      const prefillTitle = q.titulo ? decodeURIComponent(q.titulo) : undefined;
+      const prefillTitle = q.titulo ? (() => { try { return decodeURIComponent(q.titulo); } catch { return q.titulo; } })() : undefined;
 
       return (
         <NewPaymentView
