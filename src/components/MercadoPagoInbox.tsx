@@ -30,6 +30,9 @@ export const isSentPayment = (p: MercadoPagoIncomingPayment) => p.direction === 
 export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegister, onRegisterSent, onIgnore }) => {
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Plegada por defecto: la lista de pagos no tapa el resto de Dinero
+  const [abierto, setAbierto] = useState(() => { try { return localStorage.getItem('cero_mp_inbox_abierto') === '1'; } catch { return false; } });
+  const alternarAbierto = () => setAbierto((v) => { const n = !v; try { localStorage.setItem('cero_mp_inbox_abierto', n ? '1' : '0'); } catch { /* sin almacenamiento */ } return n; });
   // Ignorar varios de una: primer toque pregunta, segundo confirma
   const [confirmar, setConfirmar] = useState<'recibidos' | 'enviados' | null>(null);
   const ignorarTodos = (cuales: 'recibidos' | 'enviados', lista: MercadoPagoIncomingPayment[]) => {
@@ -117,6 +120,9 @@ export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegi
           </h2>
           <p className="text-[13px] text-[var(--text-secondary)]">{summary}</p>
         </div>
+        <button type="button" onClick={alternarAbierto} aria-expanded={abierto} className="min-h-[36px] rounded-full bg-[var(--bg-surface-muted)] px-3 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-80">
+          {abierto ? 'Ocultar' : 'Ver y registrar'}
+        </button>
         <button
           type="button"
           onClick={syncNow}
@@ -129,7 +135,7 @@ export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegi
         </button>
       </div>
 
-      {received.length > 0 && (
+      {abierto && received.length > 0 && (
         <div>
           <div className="flex items-center justify-between px-1 pb-1.5">
             <h3 className="text-[13px] font-medium text-[var(--text-secondary)]">Te pagaron</h3>
@@ -165,7 +171,7 @@ export const MercadoPagoInbox: React.FC<Props> = ({ pending, privacyMode, onRegi
         </div>
       )}
 
-      {sent.length > 0 && (
+      {abierto && sent.length > 0 && (
         <div>
           <div className="flex items-center justify-between px-1 pb-1.5">
             <h3 className="text-[13px] font-medium text-[var(--text-secondary)]">Pagaste vos</h3>
