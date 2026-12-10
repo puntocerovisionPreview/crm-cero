@@ -1,27 +1,24 @@
-import React, { useState } from 'react';
-import { 
-  ArrowLeft, 
-  Calendar, 
-  Clock, 
-  Bell, 
-  FolderKanban, 
-  CheckCircle2, 
-  Circle, 
-  Trash2, 
-  Plus, 
-  Save, 
-  Phone, 
-  MessageCircle, 
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Calendar,
+  Clock,
+  FolderKanban,
+  CheckCircle2,
+  Circle,
+  Trash2,
+  Plus,
+  Phone,
+  MessageCircle,
   AlertCircle,
   Check,
   ListTodo,
-  Target
+  ChevronDown,
+  X,
 } from 'lucide-react';
 import { AgendaTask, AgendaMeeting, Project, DailyAllocationBucketId, TaskPriority, SecondBrainNote, WeeklyMission } from '../types';
 import { TASK_CATEGORIES, TASK_PRIORITIES } from '../utils/taskCategories';
 import { hapticFeedback } from '../utils/haptics';
-import { playTaskDone } from '../utils/sound';
-import { addDays, formatDayName, getTodayString } from '../utils/storage';
+import { addDays, getTodayString, getWeekMonday } from '../utils/storage';
 import { formatWhatsAppUrl, formatTelUrl } from '../utils/contact';
 import { BacklinksPanel } from '../components/BacklinksPanel';
 import { LocalGraphWidget } from '../components/LocalGraphWidget';
@@ -54,8 +51,50 @@ interface Props {
   privacyMode?: boolean;
 }
 
-export const TaskDetailView: React.FC<Props> = ({
-  itemId,
+type Patch = Partial<AgendaTask> & Partial<AgendaMeeting>;
+
+const inputCls =
+  'w-full bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] rounded-xl px-3 py-2 text-[14px] text-[var(--text-primary)] placeholder-[var(--text-tertiary)] focus:outline-none focus:border-[var(--text-secondary)]';
+const labelCls = 'text-[13px] font-semibold text-[var(--text-secondary)] flex items-center gap-1.5 mb-1.5';
+const chipCls = (active: boolean) =>
+  `h-9 px-3.5 rounded-full text-[13px] font-medium border transition cursor-pointer ${
+    active
+      ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
+      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+  }`;
+
+const isFullDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && Number(v.slice(0, 4)) >= 2000;
+
+/** Busca la tarea o reunión. Si se borró mientras estaba abierta, muestra un aviso (sin romper los hooks). */
+export const TaskDetailView: React.FC<Props> = (props) => {
+  const task = props.tasks.find(t => t.id === props.itemId);
+  const meeting = !task ? props.meetings.find(m => m.id === props.itemId) : undefined;
+
+  if (!task && !meeting) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[var(--text-primary)]">
+        <AlertCircle className="w-10 h-10 text-[var(--text-tertiary)] mb-3" />
+        <h2 className="text-[17px] font-semibold">No está más</h2>
+        <p className="text-[13px] text-[var(--text-secondary)] mt-1 mb-4">
+          La tarea o reunión que querés abrir ya se borró. Si fue sin querer, está en la papelera.
+        </p>
+        <button
+          type="button"
+          onClick={props.onBack}
+          className="h-11 px-5 rounded-[12px] bg-[var(--accent)] text-[var(--on-accent)] text-[14px] font-semibold"
+        >
+          Volver
+        </button>
+      </div>
+    );
+  }
+
+  return <TaskDetailBody key={props.itemId} {...props} task={task} meeting={meeting} />;
+};
+
+const TaskDetailBody: React.FC<Props & { task?: AgendaTask; meeting?: AgendaMeeting }> = ({
+  task,
+  meeting,
   tasks,
   meetings,
   projects,
@@ -77,29 +116,6 @@ export const TaskDetailView: React.FC<Props> = ({
   onDeleteSubtask,
   privacyMode = false,
 }) => {
-  // Find whether it is a task or a meeting
-  const task = tasks.find(t => t.id === itemId);
-  const meeting = !task ? meetings.find(m => m.id === itemId) : null;
-
-  if (!task && !meeting) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-zinc-950 text-zinc-100">
-        <AlertCircle className="w-10 h-10 text-zinc-600 mb-3" />
-        <h2 className="text-base font-bold text-zinc-300">Elemento no encontrado</h2>
-        <p className="text-xs text-zinc-500 mt-1 mb-4">
-          La tarea o reunión que intentás abrir ya fue completada o eliminada.
-        </p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-bold"
-        >
-          Volver a la Agenda
-        </button>
-      </div>
-    );
-  }
-
   const isTask = Boolean(task);
   const data = (task || meeting)!;
   const today = getTodayString();
@@ -109,88 +125,88 @@ export const TaskDetailView: React.FC<Props> = ({
   const [title, setTitle] = useState(data.title);
   const [date, setDate] = useState(data.date);
   const [time, setTime] = useState(data.time || '');
-  const [reminderMinutes, setReminderMinutes] = useState<number | undefined>(
-    data.reminderMinutesBefore !== undefined ? data.reminderMinutesBefore : 15
-  );
-  const [projectName, setProjectName] = useState(data.projectName || '');
-  const [selectedMissionId, setSelectedMissionId] = useState<string>(
-    isTask ? ((data as AgendaTask).missionId || '') : ((data as AgendaMeeting).missionId || '')
-  );
-  const [taskCategory, setTaskCategory] = useState<DailyAllocationBucketId | 'general'>(
-    isTask ? ((data as AgendaTask).category || 'general') : 'general'
-  );
-  const [taskPriority, setTaskPriority] = useState<TaskPriority>(
-    isTask ? ((data as AgendaTask).priority || 'media') : 'media'
-  );
-  const [notes, setNotes] = useState((data as AgendaMeeting).notes || '');
-  const [clientPhone, setClientPhone] = useState((data as AgendaMeeting).clientPhone || '');
+  const [notes, setNotes] = useState(data.notes || '');
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
-  const isCompleted = data.completed;
-  const subtasks = isTask ? (data as AgendaTask).subtasks || [] : [];
-  const completedSubtasks = subtasks.filter(s => s.completed).length;
+  const linkedProject = isTask
+    ? resolveTaskProject(data as AgendaTask, projects)
+    : projects.find(p => p.id === data.projectId || (p.clientName && p.clientName.toLowerCase() === (data.projectName || '').toLowerCase()));
 
-  const handleSave = (customMissionId?: string) => {
-    hapticFeedback.light();
-    const missionIdToUse = customMissionId !== undefined ? customMissionId : selectedMissionId;
-
-    if (isTask && onUpdateTask) {
-      onUpdateTask(data.id, {
-        title: title.trim(),
-        date,
-        time: time || undefined,
-        category: taskCategory,
-        priority: taskPriority,
-        reminderMinutesBefore: reminderMinutes,
-        projectName: projectName.trim() || undefined,
-        missionId: missionIdToUse || undefined,
-      });
-    } else if (!isTask && onUpdateMeeting) {
-      onUpdateMeeting(data.id, {
-        title: title.trim(),
-        date,
-        time: time || undefined,
-        reminderMinutesBefore: reminderMinutes,
-        projectName: projectName.trim() || undefined,
-        missionId: missionIdToUse || undefined,
-        notes: notes.trim() || undefined,
-        clientPhone: clientPhone.trim() || undefined,
-      });
+  // ---- Todo se guarda solo: al salir del campo o 1,5 s después de dejar de escribir.
+  // Al salir de la pantalla (flecha de volver) se guarda lo que quedó pendiente.
+  const pending = useRef<Patch>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveRef = useRef<(u: Patch) => void>(() => {});
+  saveRef.current = (u) => {
+    if (Object.keys(u).length === 0) return;
+    if (isTask) onUpdateTask?.(data.id, u as Partial<AgendaTask>);
+    else onUpdateMeeting?.(data.id, u as Partial<AgendaMeeting>);
+    setSavedAt(Date.now());
+  };
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const u = pending.current;
+    pending.current = {};
+    saveRef.current(u);
+  };
+  const queue = (u: Patch, now = false) => {
+    pending.current = { ...pending.current, ...u };
+    if (now) {
+      flush();
+      return;
     }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 1500);
+  };
+  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!savedAt) return;
+    const t = setTimeout(() => setSavedAt(null), 2000);
+    return () => clearTimeout(t);
+  }, [savedAt]);
 
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 2000);
+  const commitTitle = () => {
+    const v = title.trim();
+    if (!v) {
+      setTitle(data.title);
+      return;
+    }
+    if (v !== data.title) queue({ title: v }, true);
+  };
+  const commitTime = (v: string, now = false) => {
+    if ((v || '') !== (data.time || '')) queue({ time: v || undefined }, now);
+  };
+
+  const moveTo = (targetDate: string) => {
+    if (!isFullDate(targetDate) || targetDate === data.date) return;
+    hapticFeedback.selection();
+    setDate(targetDate);
+    if (isTask) onMoveTaskDate(data.id, targetDate);
+    else onMoveMeetingDate(data.id, targetDate);
+  };
+
+  const setClient = (projectId: string) => {
+    hapticFeedback.selection();
+    const p = projects.find(x => x.id === projectId);
+    queue(p ? { projectId: p.id, projectName: p.clientName } : { projectId: undefined, projectName: undefined }, true);
   };
 
   const handleToggle = () => {
     hapticFeedback.medium();
-    if (isTask) {
-      if (!isCompleted) playTaskDone();
-      onToggleTask(data.id);
-    } else {
-      onToggleMeeting(data.id);
-    }
-  };
-
-  const handlePostpone = (targetDate: string) => {
-    hapticFeedback.selection();
-    setDate(targetDate);
-    if (isTask) {
-      onMoveTaskDate(data.id, targetDate);
-    } else {
-      onMoveMeetingDate(data.id, targetDate);
-    }
+    if (isTask) onToggleTask(data.id);
+    else onToggleMeeting(data.id);
   };
 
   const handleDelete = () => {
     hapticFeedback.heavy();
-    if (isTask) {
-      onDeleteTask(data.id);
-    } else {
-      onDeleteMeeting(data.id);
-    }
+    pending.current = {};
+    if (timer.current) clearTimeout(timer.current);
+    if (isTask) onDeleteTask(data.id);
+    else onDeleteMeeting(data.id);
     onBack();
   };
 
@@ -202,467 +218,421 @@ export const TaskDetailView: React.FC<Props> = ({
     setNewSubtaskTitle('');
   };
 
-  // Find linked project object using single source of truth
-  const linkedProject = isTask ? resolveTaskProject(data as AgendaTask, projects) : projects.find(
-    p => p.id === data.projectId || (p.clientName && p.clientName.toLowerCase() === (data.projectName || '').toLowerCase())
-  );
+  // Escape cierra la confirmación de borrar
+  useEffect(() => {
+    if (!showDeleteConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowDeleteConfirm(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showDeleteConfirm]);
+
+  const isCompleted = data.completed;
+  const subtasks = isTask ? (data as AgendaTask).subtasks || [] : [];
+  const completedSubtasks = subtasks.filter(s => s.completed).length;
+  const taskCategory = isTask ? ((data as AgendaTask).category || 'general') : 'general';
+  const taskPriority: TaskPriority = isTask ? ((data as AgendaTask).priority || 'media') : 'media';
+  const missionId = data.missionId || '';
+  const thisWeek = getWeekMonday(today);
+  const missionOptions = missions.filter(m => (m.weekStart === thisWeek && m.estado !== 'descartada') || m.id === missionId);
+  const clientPhone = (data as AgendaMeeting).clientPhone || '';
+  const currentProjectId = linkedProject?.id || data.projectId || '';
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-zinc-950 text-zinc-100 overflow-y-auto animate-in slide-in-from-right-4 duration-150">
-      {/* Header Bar */}
-      <div 
-        style={{ paddingTop: 'max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.65rem))' }}
-        className="sticky top-0 z-20 bg-zinc-950/95 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3 flex items-center justify-between touch-manipulation"
-      >
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback.light();
-              onBack();
-            }}
-            className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition active:scale-95 cursor-pointer flex items-center gap-1.5 text-xs font-semibold touch-manipulation"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Volver a Agenda</span>
-          </button>
-          <div className="h-4 w-[1px] bg-zinc-800 hidden sm:block" />
-          <span className="text-xs font-bold text-zinc-400 hidden sm:inline">
-            {isTask ? 'Detalle de Tarea' : 'Detalle de Reunión'}
+    <div className="flex-1 flex flex-col min-h-0 text-[var(--text-primary)] overflow-y-auto animate-in slide-in-from-right-4 duration-150">
+      <div className="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-4 pb-24">
+        {/* Estado de guardado + borrar (para volver está la flecha de arriba) */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] text-[var(--text-tertiary)]" aria-live="polite">
+            {savedAt ? (
+              <span className="inline-flex items-center gap-1 text-[var(--semantic-green)]">
+                <Check className="w-3.5 h-3.5" /> Guardado
+              </span>
+            ) : (
+              <>{isTask ? 'Tarea' : 'Reunión'} · se guarda sola</>
+            )}
           </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleSave()}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              isSaved ? 'bg-emerald-600 text-white' : 'bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white'
-            }`}
-          >
-            {isSaved ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <Save className="w-3.5 h-3.5" />}
-            <span>{isSaved ? 'Guardado' : 'Guardar'}</span>
-          </button>
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="p-1.5 rounded-xl bg-zinc-900 hover:bg-red-500/20 text-zinc-500 hover:text-red-400 border border-zinc-800 transition cursor-pointer"
-            title="Eliminar"
+            className="h-9 px-3.5 rounded-full border border-[var(--border-subtle)] text-[13px] text-[var(--text-secondary)] hover:text-[var(--semantic-red)] flex items-center gap-1.5 cursor-pointer"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
+            Eliminar
           </button>
         </div>
-      </div>
 
-      {/* Main Content Form */}
-      <div className="max-w-3xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        {/* Title & Completion Status */}
-        <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-5 space-y-4 shadow-xl">
+        {/* Título y estado */}
+        <div className="cd-card p-5 space-y-4">
           <div className="flex items-start gap-3">
             <button
               type="button"
               onClick={handleToggle}
-              className="mt-1 text-zinc-400 hover:text-[var(--accent)] transition cursor-pointer"
+              className="mt-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+              aria-label={isCompleted ? 'Marcar pendiente' : 'Marcar hecha'}
             >
-              {isCompleted ? (
-                <CheckCircle2 className="w-6 h-6 text-emerald-400" />
-              ) : (
-                <Circle className="w-6 h-6" />
-              )}
+              {isCompleted ? <CheckCircle2 className="w-6 h-6 text-[var(--semantic-green)]" /> : <Circle className="w-6 h-6" />}
             </button>
             <div className="flex-1 min-w-0">
               <input
                 type="text"
                 value={title}
                 onChange={e => setTitle(e.target.value)}
-                placeholder="Título de la tarea o compromiso…"
-                className="w-full bg-transparent text-base sm:text-lg font-bold text-zinc-100 focus:outline-none focus:border-b focus:border-[var(--accent)] pb-1"
+                onBlur={commitTitle}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                }}
+                placeholder="¿Qué hay que hacer?"
+                aria-label="Título"
+                className="w-full bg-transparent text-[17px] sm:text-[19px] font-semibold text-[var(--text-primary)] focus:outline-none border-b border-transparent focus:border-[var(--border-strong)] pb-1"
               />
-              <span className="text-[11px] text-zinc-500 font-mono">
-                {isTask ? 'Tarea de Agenda' : 'Reunión / Encuentro 1:1'} • {isCompleted ? 'Completado ✓' : 'Pendiente'}
-              </span>
+              <span className="text-[13px] text-[var(--text-secondary)]">{isCompleted ? 'Hecha' : 'Pendiente'}</span>
             </div>
           </div>
 
-          {/* Quick Postpone Shortcuts */}
-          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/60">
-            <span className="text-xs text-zinc-500">Mover fecha:</span>
-            <button
-              type="button"
-              onClick={() => handlePostpone(today)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                date === today ? 'bg-[var(--accent)] text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-              }`}
-            >
-              Hoy
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePostpone(tomorrow)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                date === tomorrow ? 'bg-[var(--accent)] text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-              }`}
-            >
-              Mañana
-            </button>
-            <button
-              type="button"
-              onClick={() => handlePostpone(nextWeek)}
-              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition cursor-pointer"
-            >
-              Próx. semana (+7d)
-            </button>
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[var(--border-subtle)]">
+            <span className="text-[13px] text-[var(--text-tertiary)]">Mover a:</span>
+            <button type="button" onClick={() => moveTo(today)} className={chipCls(date === today)}>Hoy</button>
+            <button type="button" onClick={() => moveTo(tomorrow)} className={chipCls(date === tomorrow)}>Mañana</button>
+            <button type="button" onClick={() => moveTo(nextWeek)} className={chipCls(date === nextWeek)}>En una semana</button>
           </div>
         </div>
 
-        {/* Date, Time & Linked Project */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 space-y-1.5">
-            <label className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Fecha</span>
+        {/* Fecha, hora y cliente */}
+        <div className="cd-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label htmlFor="detail-date" className={labelCls}>
+              <Calendar className="w-3.5 h-3.5" /> Fecha
             </label>
             <input
+              id="detail-date"
               type="date"
               value={date}
-              onChange={e => setDate(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
+              onChange={e => {
+                setDate(e.target.value);
+                moveTo(e.target.value);
+              }}
+              className={inputCls}
             />
           </div>
-
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 space-y-1.5">
-            <label className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Horario (opcional)</span>
+          <div>
+            <label htmlFor="detail-time" className={labelCls}>
+              <Clock className="w-3.5 h-3.5" /> Hora (opcional)
             </label>
             <input
+              id="detail-time"
               type="time"
               value={time}
-              onChange={e => setTime(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
+              onChange={e => {
+                setTime(e.target.value);
+                commitTime(e.target.value);
+              }}
+              onBlur={e => commitTime(e.target.value, true)}
+              className={inputCls}
             />
           </div>
-
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 space-y-1.5">
-            <label className="text-xs font-bold text-zinc-400 flex items-center gap-1.5">
-              <FolderKanban className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Cliente vinculado</span>
+          <div>
+            <label htmlFor="detail-client" className={labelCls}>
+              <FolderKanban className="w-3.5 h-3.5" /> Cliente
             </label>
-            <select
-              value={projectName}
-              onChange={e => setProjectName(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
-            >
-              <option value="">Sin cliente (Personal)</option>
-              {projects.filter(p => !p.archived).map(p => (
-                <option key={p.id} value={p.clientName}>
-                  {p.clientName}
-                </option>
-              ))}
+            <select id="detail-client" value={currentProjectId} onChange={e => setClient(e.target.value)} className={inputCls}>
+              <option value="">Sin cliente (personal)</option>
+              {projects
+                .filter(p => !p.archived || p.id === currentProjectId)
+                .map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.clientName}
+                  </option>
+                ))}
             </select>
           </div>
         </div>
 
-        {/* Linked Client Shortcut Card (if selected) */}
         {linkedProject && onNavigateToProject && (
-          <div className="p-3.5 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <FolderKanban className="w-4 h-4 text-[var(--accent)]" />
-              <div>
-                <p className="text-xs font-bold text-zinc-100">
-                  {linkedProject.clientName}
-                </p>
-                <p className="text-[10px] text-zinc-400">
-                  {linkedProject.ownerName ? `${linkedProject.ownerName} • ` : ''}
-                  {linkedProject.projectType === 'web' ? 'Desarrollo Web' : 'Programa PAF'}
-                </p>
-              </div>
+          <div className="cd-card p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold truncate">{linkedProject.clientName}</p>
+              <p className="text-[13px] text-[var(--text-secondary)] truncate">
+                {linkedProject.ownerName ? `${linkedProject.ownerName} · ` : ''}
+                {linkedProject.projectType === 'web' ? 'Web' : 'PAF'}
+              </p>
             </div>
-
             <button
               type="button"
               onClick={() => onNavigateToProject(linkedProject.id)}
-              className="px-3 py-1.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold hover:bg-[var(--accent-strong)] transition cursor-pointer"
+              className="h-9 px-3.5 rounded-full border border-[var(--border-subtle)] text-[13px] font-medium hover:bg-[var(--bg-surface-muted)] cursor-pointer shrink-0"
             >
-              Abrir Ficha 360
+              Abrir ficha
             </button>
           </div>
         )}
 
-        {/* Task Specific: Category & Priority */}
+        {/* Prioridad (tareas) */}
         {isTask && (
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 space-y-3.5">
-            {/* Misión de la Semana */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-bold text-zinc-400 block uppercase tracking-wider flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  <span>Misión de la Semana</span>
-                </label>
-                {selectedMissionId ? (
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/20 font-bold">
-                    ✓ En Misión
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-mono text-zinc-500">
-                    Suelto
-                  </span>
-                )}
-              </div>
-              <select
-                value={selectedMissionId}
-                onChange={(e) => {
-                  const newId = e.target.value;
-                  setSelectedMissionId(newId);
-                  handleSave(newId);
-                }}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
-              >
-                <option value="">Suelto (Sin misión asignada)</option>
-                {missions.map(m => (
-                  <option key={m.id} value={m.id}>
-                    🎯 [{m.frente}] {m.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="pt-2 border-t border-zinc-800/60">
-              <label className="text-xs font-bold text-zinc-400 mb-2 block uppercase tracking-wider">
-                Bloque / Categoría de la Jornada
-              </label>
-              <div className="flex items-center gap-2 flex-wrap">
-                {(Object.keys(TASK_CATEGORIES) as (DailyAllocationBucketId | 'general')[]).map(catId => {
-                  const cfg = TASK_CATEGORIES[catId];
-                  const IconComp = cfg.icon;
-                  const isSelected = taskCategory === catId;
-                  return (
-                    <button
-                      key={catId}
-                      type="button"
-                      onClick={() => {
-                        hapticFeedback.selection();
-                        setTaskCategory(catId);
-                        if (onUpdateTask) {
-                          onUpdateTask(data.id, { category: catId });
-                        }
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition active:scale-95 cursor-pointer ${
-                        isSelected
-                          ? `${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder} ring-1 ring-offset-0 ring-current font-bold`
-                          : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:border-zinc-700 hover:text-zinc-200'
-                      }`}
-                    >
-                      <IconComp className="w-3.5 h-3.5" />
-                      <span>{cfg.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-zinc-800/60">
-              <label className="text-xs font-bold text-zinc-400 mb-2 block uppercase tracking-wider">
-                Prioridad
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {(['alta', 'media', 'baja'] as TaskPriority[]).map(p => {
-                  const pCfg = TASK_PRIORITIES[p];
-                  const isSelected = taskPriority === p;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => {
-                        hapticFeedback.selection();
-                        setTaskPriority(p);
-                        if (onUpdateTask) {
-                          onUpdateTask(data.id, { priority: p });
-                        }
-                      }}
-                      className={`py-2 px-3 rounded-xl text-xs font-semibold border text-center transition active:scale-95 cursor-pointer ${
-                        isSelected
-                          ? pCfg.badge + ' ring-1 ring-offset-0 ring-current font-bold'
-                          : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                      }`}
-                    >
-                      {pCfg.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Repetir: al terminarla se crea sola la próxima */}
-            <div className="pt-2 border-t border-zinc-800/60">
-              <label htmlFor="detail-recurrence" className="text-xs font-bold text-zinc-400 mb-2 block uppercase tracking-wider">
-                Repetir
-              </label>
-              <select
-                id="detail-recurrence"
-                value={(data as AgendaTask).recurrence?.preset || ''}
-                onChange={(e) => {
-                  hapticFeedback.selection();
-                  const rec = makeRecurrence(e.target.value as TaskRecurrencePreset | '', data.date);
-                  onUpdateTask?.(data.id, { recurrence: rec, recurrenceSpawned: false });
-                }}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-sm text-zinc-200 focus:outline-none focus:border-[var(--accent)] cursor-pointer"
-              >
-                <option value="">No se repite</option>
-                {RECURRENCE_OPTIONS.map(o => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
-                ))}
-              </select>
-              {(data as AgendaTask).recurrence && (
-                <p className="text-[11px] text-zinc-500 mt-1.5">Cuando la termines, se crea sola la próxima.</p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Subtasks (if Task) */}
-        {isTask && (
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
-                <ListTodo className="w-4 h-4 text-[var(--accent)]" />
-                <span>Subtareas / Checklist ({completedSubtasks}/{subtasks.length})</span>
-              </h3>
-            </div>
-
-            <form onSubmit={handleAddSubtaskSubmit} className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Agregar paso o entregable específico…"
-                value={newSubtaskTitle}
-                onChange={e => setNewSubtaskTitle(e.target.value)}
-                className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
-              />
-              <button
-                type="submit"
-                className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Agregar</span>
-              </button>
-            </form>
-
-            <div className="space-y-1.5">
-              {subtasks.map(s => (
-                <div
-                  key={s.id}
-                  className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800"
+          <div className="cd-card p-4">
+            <span className={labelCls}>Prioridad</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['alta', 'media', 'baja'] as TaskPriority[]).map(p => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback.selection();
+                    if (p !== taskPriority) queue({ priority: p }, true);
+                  }}
+                  className={`h-10 rounded-xl text-[13px] font-medium border transition cursor-pointer ${
+                    taskPriority === p
+                      ? 'bg-[var(--accent)] text-[var(--on-accent)] border-[var(--accent)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticFeedback.light();
-                      if (onToggleSubtask) onToggleSubtask(data.id, s.id);
-                    }}
-                    className="flex items-center gap-2 text-xs text-left flex-1"
-                  >
-                    {s.completed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    ) : (
-                      <Circle className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                    )}
-                    <span className={s.completed ? 'line-through text-zinc-500' : 'text-zinc-300'}>
-                      {s.title}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onDeleteSubtask) onDeleteSubtask(data.id, s.id);
-                    }}
-                    className="text-zinc-600 hover:text-red-400 p-1"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
+                  {TASK_PRIORITIES[p].label}
+                </button>
               ))}
             </div>
           </div>
         )}
 
-        {/* Meeting Notes & Direct WhatsApp/Call (if Meeting) */}
-        {!isTask && (
-          <div className="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-5 space-y-4">
-            <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
-              Notas del Encuentro & Temario
-            </h3>
-            <textarea
-              rows={4}
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              placeholder="Objetivos de la llamada, acuerdos y próximos pasos acordados…"
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-200 focus:outline-none focus:border-[var(--accent)]"
-            />
+        {/* Notas (tareas y reuniones) */}
+        <div className="cd-card p-4 space-y-3">
+          <label htmlFor="detail-notes" className={labelCls}>
+            {isTask ? 'Notas' : 'Notas de la reunión'}
+          </label>
+          <textarea
+            id="detail-notes"
+            rows={4}
+            value={notes}
+            onChange={e => {
+              setNotes(e.target.value);
+              queue({ notes: e.target.value.trim() || undefined });
+            }}
+            onBlur={() => {
+              if (Object.keys(pending.current).length) flush();
+            }}
+            placeholder={isTask ? 'Lo que tengas que recordar de esta tarea…' : 'Objetivos, acuerdos y próximos pasos…'}
+            className={inputCls}
+          />
+          {!isTask && clientPhone && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <a
+                href={formatWhatsAppUrl(clientPhone, `Hola, nos vemos en nuestra reunión de las ${time || '11:00'} hs!`)}
+                target="_blank"
+                rel="noreferrer"
+                className="h-9 px-3.5 rounded-full border border-[var(--border-subtle)] text-[13px] font-medium flex items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[var(--semantic-green)]" /> Avisar por WhatsApp
+              </a>
+              <a
+                href={formatTelUrl(clientPhone)}
+                className="h-9 px-3.5 rounded-full border border-[var(--border-subtle)] text-[13px] font-medium flex items-center gap-1.5"
+              >
+                <Phone className="w-3.5 h-3.5" /> Llamar
+              </a>
+            </div>
+          )}
+        </div>
 
-            {clientPhone && (
-              <div className="flex items-center gap-3 pt-2">
-                <a
-                  href={formatWhatsAppUrl(clientPhone, `Hola, nos vemos en nuestra reunión de las ${time || '11:00'} hs!`)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-bold"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Avisar por WhatsApp</span>
-                </a>
-                <a
-                  href={formatTelUrl(clientPhone)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 text-zinc-300 text-xs"
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                  <span>Llamar</span>
-                </a>
+        {/* Pasos (subtareas) */}
+        {isTask && (
+          <div className="cd-card p-4 space-y-3">
+            <span className={labelCls}>
+              <ListTodo className="w-3.5 h-3.5" /> Pasos ({completedSubtasks}/{subtasks.length})
+            </span>
+            <form onSubmit={handleAddSubtaskSubmit} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Agregar un paso…"
+                value={newSubtaskTitle}
+                onChange={e => setNewSubtaskTitle(e.target.value)}
+                className={inputCls}
+              />
+              <button
+                type="submit"
+                className="h-10 px-3.5 rounded-xl border border-[var(--border-subtle)] text-[13px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Agregar
+              </button>
+            </form>
+            {subtasks.length > 0 && (
+              <div className="rounded-[12px] bg-[var(--bg-surface-elevated)] divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)]">
+                {subtasks.map(s => (
+                  <div key={s.id} className="flex items-center justify-between min-h-[44px] px-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticFeedback.light();
+                        onToggleSubtask?.(data.id, s.id);
+                      }}
+                      className="flex items-center gap-2 text-[14px] text-left flex-1 py-2 cursor-pointer"
+                    >
+                      {s.completed ? (
+                        <CheckCircle2 className="w-4 h-4 text-[var(--semantic-green)] shrink-0" />
+                      ) : (
+                        <Circle className="w-4 h-4 text-[var(--text-tertiary)] shrink-0" />
+                      )}
+                      <span className={s.completed ? 'line-through text-[var(--text-tertiary)]' : ''}>{s.title}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSubtask?.(data.id, s.id)}
+                      className="text-[var(--text-tertiary)] hover:text-[var(--semantic-red)] p-2 cursor-pointer"
+                      aria-label="Borrar paso"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
-        {/* Mini-Grafo de Relaciones Conectadas */}
-        <LocalGraphWidget
-          entityId={data.id}
-          catalog={buildLinkCatalog({ notes: allNotes, tasks, projects, meetings })}
-          relations={extractAllAppRelations({ notes: allNotes, tasks, projects, meetings })}
-          onNavigate={onNavigate}
-          privacyMode={privacyMode}
-        />
-
-        {/* Backlinks Panel */}
-        <BacklinksPanel
-          entityId={data.id}
-          relations={extractAllAppRelations({ notes: allNotes, tasks, projects, meetings })}
-          catalog={buildLinkCatalog({ notes: allNotes, tasks, projects, meetings })}
-          onNavigate={onNavigate}
-        />
+        {/* Más opciones: misión, tipo, repetición y vínculos */}
+        <div className="cd-card">
+          <button
+            type="button"
+            onClick={() => setShowMore(v => !v)}
+            aria-expanded={showMore}
+            className="w-full flex items-center justify-between px-4 py-3 text-[14px] font-semibold cursor-pointer"
+          >
+            Más opciones
+            <ChevronDown className={`w-4 h-4 text-[var(--text-tertiary)] transition-transform ${showMore ? 'rotate-180' : ''}`} />
+          </button>
+          {showMore && (
+            <div className="px-4 pb-4 space-y-4 border-t border-[var(--border-subtle)] pt-4">
+              {isTask && (
+                <div>
+                  <label htmlFor="detail-mission" className={labelCls}>
+                    Misión de la semana
+                  </label>
+                  <select
+                    id="detail-mission"
+                    value={missionId}
+                    onChange={e => {
+                      hapticFeedback.selection();
+                      queue({ missionId: e.target.value || undefined }, true);
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">Sin misión</option>
+                    {missionOptions.map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {isTask && (
+                <div>
+                  <span className={labelCls}>Tipo</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {(Object.keys(TASK_CATEGORIES) as (DailyAllocationBucketId | 'general')[]).map(catId => {
+                      const cfg = TASK_CATEGORIES[catId];
+                      const IconComp = cfg.icon;
+                      return (
+                        <button
+                          key={catId}
+                          type="button"
+                          onClick={() => {
+                            hapticFeedback.selection();
+                            if (catId !== taskCategory) queue({ category: catId }, true);
+                          }}
+                          className={`${chipCls(taskCategory === catId)} flex items-center gap-1.5`}
+                        >
+                          <IconComp className="w-3.5 h-3.5" />
+                          {cfg.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {isTask && (
+                <div>
+                  <label htmlFor="detail-recurrence" className={labelCls}>
+                    Repetir
+                  </label>
+                  <select
+                    id="detail-recurrence"
+                    value={(data as AgendaTask).recurrence?.preset || ''}
+                    onChange={e => {
+                      hapticFeedback.selection();
+                      const rec = makeRecurrence(e.target.value as TaskRecurrencePreset | '', data.date);
+                      queue({ recurrence: rec, recurrenceSpawned: false } as Patch, true);
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">No se repite</option>
+                    {RECURRENCE_OPTIONS.map(o => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  {(data as AgendaTask).recurrence && (
+                    <p className="text-[13px] text-[var(--text-tertiary)] mt-1.5">Cuando la termines, se crea sola la próxima.</p>
+                  )}
+                </div>
+              )}
+              <LocalGraphWidget
+                entityId={data.id}
+                catalog={buildLinkCatalog({ notes: allNotes, tasks, projects, meetings })}
+                relations={extractAllAppRelations({ notes: allNotes, tasks, projects, meetings })}
+                onNavigate={onNavigate}
+                privacyMode={privacyMode}
+              />
+              <BacklinksPanel
+                entityId={data.id}
+                relations={extractAllAppRelations({ notes: allNotes, tasks, projects, meetings })}
+                catalog={buildLinkCatalog({ notes: allNotes, tasks, projects, meetings })}
+                onNavigate={onNavigate}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
+      {/* Confirmar borrar: se cierra con Escape, tocando afuera o con la X */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full p-5 space-y-4">
-            <h4 className="text-sm font-bold text-zinc-100">
-              ¿Eliminar {isTask ? 'esta tarea' : 'esta reunión'}?
-            </h4>
-            <p className="text-xs text-zinc-400">
-              Se borrará permanentemente de tu agenda.
-            </p>
-            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowDeleteConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="detail-delete-title"
+            onClick={e => e.stopPropagation()}
+            className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-t-[22px] sm:rounded-[22px] max-w-sm w-full p-5 space-y-4 safe-area-pb"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h4 id="detail-delete-title" className="text-[17px] font-semibold">
+                ¿Eliminar {isTask ? 'esta tarea' : 'esta reunión'}?
+              </h4>
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 rounded-xl bg-zinc-800 text-xs text-zinc-300 hover:text-white"
+                aria-label="Cerrar"
+                className="p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[14px] text-[var(--text-secondary)]">Va a la papelera. La podés recuperar.</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="h-10 px-4 rounded-xl border border-[var(--border-subtle)] text-[14px] cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleDelete}
-                className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-lg shadow-red-600/25"
+                className="h-10 px-4 rounded-xl bg-[var(--semantic-red)] text-white text-[14px] font-semibold cursor-pointer"
               >
                 Eliminar
               </button>

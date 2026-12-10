@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AgendaTask } from '../types';
 import { Plus, Check, Clock, Trash2, ArrowRight, ArrowLeft, RotateCcw, Filter, Eye } from 'lucide-react';
 import { hapticFeedback } from '../utils/haptics';
-import { playTaskDone } from '../utils/sound';
+import { kanbanMove, kanbanTodoVisible, type KanbanStage } from '../utils/kanbanMove';
 import { fireTaskCelebration } from '../utils/confetti';
 import { addDays } from '../utils/storage';
 
@@ -52,7 +52,10 @@ export const KanbanBoard: React.FC<Props> = ({
     return 'todo';
   };
 
-  const todoTasks = tasks.filter(t => getTaskStatus(t) === 'todo');
+  const [showAllTodo, setShowAllTodo] = useState(false);
+  const allTodoTasks = tasks.filter(t => getTaskStatus(t) === 'todo');
+  const todoTasks = allTodoTasks.filter(t => kanbanTodoVisible(t, today, showAllTodo));
+  const hiddenTodoCount = allTodoTasks.length - todoTasks.length;
   const inProgressTasks = tasks.filter(t => getTaskStatus(t) === 'inprogress');
   
   const allCompletedTasks = tasks.filter(t => getTaskStatus(t) === 'done');
@@ -61,74 +64,35 @@ export const KanbanBoard: React.FC<Props> = ({
 
   const hiddenCompletedCount = allCompletedTasks.length - todayCompletedTasks.length;
 
+  // Mover de columna: "Hecho" pasa por el tildado normal (repetición y día en que se terminó)
+  const applyMove = (task: AgendaTask, target: KanbanStage) => {
+    const { toggle, updates } = kanbanMove(task, target, today);
+    if (toggle) onToggleTask(task.id);
+    if (updates) {
+      if (onUpdateTask) onUpdateTask(task.id, updates);
+      else if (updates.date && updates.date !== task.date) onMoveTaskDate(task.id, updates.date);
+    }
+  };
+
   const handleTaskToggle = (task: AgendaTask) => {
     hapticFeedback.medium();
     if (!task.completed) {
-      playTaskDone();
       fireTaskCelebration(0.5, 0.4);
-      if (onUpdateTask) {
-        onUpdateTask(task.id, { completed: true, kanbanStatus: 'done' });
-      } else {
-        onToggleTask(task.id);
-      }
+      applyMove(task, 'done');
     } else {
-      if (onUpdateTask) {
-        onUpdateTask(task.id, { completed: false, kanbanStatus: 'inprogress' });
-      } else {
-        onToggleTask(task.id);
-      }
+      applyMove(task, 'inprogress');
     }
   };
 
   // Move task to a specific stage
-  const handleMoveToStage = (task: AgendaTask, targetStage: 'todo' | 'inprogress' | 'done') => {
+  const handleMoveToStage = (task: AgendaTask, targetStage: KanbanStage) => {
     hapticFeedback.medium();
-
-    if (targetStage === 'done') {
-      playTaskDone();
-      fireTaskCelebration(0.5, 0.4);
-      if (onUpdateTask) {
-        onUpdateTask(task.id, { completed: true, kanbanStatus: 'done' });
-      } else {
-        onToggleTask(task.id);
-      }
-      return;
-    }
-
-    if (targetStage === 'inprogress') {
-      const updates: Partial<AgendaTask> = {
-        completed: false,
-        kanbanStatus: 'inprogress',
-        date: task.date > today ? today : task.date,
-      };
-      if (onUpdateTask) {
-        onUpdateTask(task.id, updates);
-      } else {
-        if (task.completed) onToggleTask(task.id);
-        if (task.date > today) onMoveTaskDate(task.id, today);
-      }
-      return;
-    }
-
-    if (targetStage === 'todo') {
-      const newDate = task.date <= today ? addDays(today, 1) : task.date;
-      const updates: Partial<AgendaTask> = {
-        completed: false,
-        kanbanStatus: 'todo',
-        date: newDate,
-      };
-      if (onUpdateTask) {
-        onUpdateTask(task.id, updates);
-      } else {
-        if (task.completed) onToggleTask(task.id);
-        onMoveTaskDate(task.id, newDate);
-      }
-      return;
-    }
+    if (targetStage === 'done' && !task.completed) fireTaskCelebration(0.5, 0.4);
+    applyMove(task, targetStage);
   };
 
   const columns = [
-    { id: 'todo', label: 'POR HACER', items: todoTasks, defaultDate: addDays(today, 1) },
+    { id: 'todo', label: 'POR HACER', items: todoTasks, defaultDate: today },
     { id: 'inprogress', label: 'EN CURSO', items: inProgressTasks, defaultDate: today },
     { id: 'done', label: 'HECHO', items: doneTasks, defaultDate: today },
   ];
@@ -182,14 +146,26 @@ export const KanbanBoard: React.FC<Props> = ({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => onOpenQuickAdd('tarea', col.defaultDate)}
-                  className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer"
-                  title={`Añadir a ${col.label}`}
-                >
-                  <Plus className="w-3.5 h-3.5 stroke-[2]" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {col.id === 'todo' && (hiddenTodoCount > 0 || showAllTodo) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTodo(v => !v)}
+                      className="text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline cursor-pointer"
+                      title="Por hacer muestra lo de hoy y lo atrasado; acá ves también lo que viene"
+                    >
+                      {showAllTodo ? 'Solo hoy y atrasadas' : `Ver todas (+${hiddenTodoCount})`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onOpenQuickAdd('tarea', col.defaultDate)}
+                    className="p-1 rounded text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition cursor-pointer"
+                    title={`Añadir a ${col.label}`}
+                  >
+                    <Plus className="w-3.5 h-3.5 stroke-[2]" />
+                  </button>
+                </div>
               )}
             </div>
 

@@ -203,6 +203,7 @@ import { nextOccurrence } from './utils/recurrence';
 import { StudioDocument, STUDIO_NAME, nextNumber, receiptFromPayment, saveDocument, subscribeDocuments } from './utils/documents';
 import { DocumentEditorModal, DocumentPrefill } from './components/DocumentEditorModal';
 import { DocumentShareSheet } from './components/DocumentShareSheet';
+import { moveToastText } from './utils/moveToast';
 
 // Lazy load Knowledge Graph module to preserve fast app bundle boot per spec
 function RouteLoading() {
@@ -1702,24 +1703,40 @@ export default function App() {
     }
   };
 
-  const handleMoveTaskDate = async (taskId: string, targetDate: string) => {
+  // Mueve varias tareas de fecha (sin aviso): lo usan mover, mover en grupo y Deshacer
+  const applyTaskDates = async (moves: { id: string; date: string }[]) => {
+    const byId = new Map(moves.map(m => [m.id, m.date]));
     setTasks(prev => {
-      const updated = prev.map(t => t.id === taskId ? { ...t, date: targetDate } : t);
+      const updated = prev.map(t => byId.has(t.id) ? { ...t, date: byId.get(t.id)! } : t);
       saveStoredTasks(updated);
       return updated;
     });
+    await Promise.all(moves.map(m => updateTaskInFirestore(m.id, { date: m.date })));
+  };
+
+  // Un solo aviso con la fecha real y Deshacer (también para "Traer a hoy" y "pasar a mañana")
+  const handleMoveTasksDate = async (taskIds: string[], targetDate: string) => {
+    const previous = taskIds
+      .map(id => tasks.find(t => t.id === id))
+      .filter((t): t is AgendaTask => Boolean(t) && t!.date !== targetDate)
+      .map(t => ({ id: t.id, date: t.date }));
+    if (previous.length === 0) return;
     playPostpone();
     try {
-      await updateTaskInFirestore(taskId, { date: targetDate });
-      const todayStr = getTodayString();
-      if (targetDate === todayStr) {
-        showToast('Tarea movida a hoy');
-      } else {
-        showToast('Tarea postergada a mañana');
-      }
+      await applyTaskDates(previous.map(p => ({ id: p.id, date: targetDate })));
+      showToast(moveToastText(previous.length, targetDate, getTodayString()), () => {
+        applyTaskDates(previous)
+          .then(() => showToast(previous.length > 1 ? 'Volvieron a su fecha' : 'Volvió a su fecha'))
+          .catch(err => console.error('Error undoing move:', err));
+      });
     } catch (err) {
       console.error('Error moving task date:', err);
+      showToast('No se pudo mover: revisá la conexión');
     }
+  };
+
+  const handleMoveTaskDate = async (taskId: string, targetDate: string) => {
+    await handleMoveTasksDate([taskId], targetDate);
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -2094,7 +2111,7 @@ export default function App() {
           .then((r) => { if (r.ok && r.googleEventId) markBrowserCalendar(merged, r.googleEventId); });
       }
       requestCalendarSync();
-      showToast('Reunión postergada a mañana');
+      showToast(moveToastText(1, targetDate, getTodayString(), 'reunion'));
     } catch (err) {
       console.error('Error moving meeting:', err);
     }
@@ -2851,7 +2868,7 @@ export default function App() {
         title: task ? task.title : 'Detalle de Tarea',
         subtitle: task?.projectName ? `Estudio: ${task.projectName}` : 'Tarea de la Agenda',
         breadcrumbs: [
-          { label: 'Agenda', path: '/agenda' },
+          { label: 'Hoy', path: '/hoy' },
           { label: task ? task.title : 'Tarea' },
         ],
         showBackButton: true,
@@ -2866,7 +2883,7 @@ export default function App() {
         title: meeting ? meeting.title : 'Detalle de Reunión',
         subtitle: meeting?.time ? `Hora: ${meeting.time} hs` : 'Reunión agendada',
         breadcrumbs: [
-          { label: 'Agenda', path: '/agenda' },
+          { label: 'Hoy', path: '/hoy' },
           { label: meeting ? meeting.title : 'Reunión' },
         ],
         showBackButton: true,
@@ -3325,6 +3342,10 @@ export default function App() {
           tasks={tasks}
           meetings={meetings}
           projects={projects}
+          missions={weeklyGoals as WeeklyMission[]}
+          allNotes={notes}
+          onNavigate={navigate}
+          privacyMode={privacyMode}
           onBack={() => goBack()}
           onNavigateToProject={(projId) => navigate(`/clientes/${projId}`)}
           onToggleTask={handleToggleTask}
@@ -3350,6 +3371,10 @@ export default function App() {
           tasks={tasks}
           meetings={meetings}
           projects={projects}
+          missions={weeklyGoals as WeeklyMission[]}
+          allNotes={notes}
+          onNavigate={navigate}
+          privacyMode={privacyMode}
           onBack={() => goBack()}
           onNavigateToProject={(projId) => navigate(`/clientes/${projId}`)}
           onToggleTask={handleToggleTask}
@@ -4325,6 +4350,7 @@ export default function App() {
         onToggleTask={handleToggleTask}
         onToggleMeeting={handleToggleMeeting}
         onMoveTaskDate={handleMoveTaskDate}
+        onMoveTasksDate={handleMoveTasksDate}
         onMoveMeetingDate={handleMoveMeetingDate}
         onDeleteTask={handleDeleteTask}
         onDeleteMeeting={handleDeleteMeeting}
