@@ -95,6 +95,7 @@ interface Props {
   timeLogs?: TimeLog[];
   onOpenQuickAdd?: (type?: any, defaultDate?: string) => void;
   onNavigate?: (path: string) => void;
+  onNotify?: (message: string) => void;
 }
 
 export const DineroUnifiedView: React.FC<Props> = ({
@@ -148,6 +149,7 @@ export const DineroUnifiedView: React.FC<Props> = ({
   onDeletePersonalStudyItem = () => {},
   onOpenQuickAdd,
   onNavigate,
+  onNotify,
 }) => {
   const prefs = getUiPreferences();
   const [mode, setMode] = useState<'estudio' | 'personal'>(() => {
@@ -294,6 +296,7 @@ export const DineroUnifiedView: React.FC<Props> = ({
             onDeletePayment={onDeletePayment}
             personalAccounts={personalAccounts}
             usdRate={usdRate}
+            onNotify={onNotify}
           />
         </div>
       )}

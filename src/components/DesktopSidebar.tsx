@@ -26,7 +26,7 @@ import { hapticFeedback } from '../utils/haptics';
 import { BrandLogo } from './BrandLogo';
 import { getUiPreferences } from '../utils/uiPreferences';
 import { Send, Home } from 'lucide-react';
-import { HOME_PATH, SECTORS, sectorForPath } from '../utils/sectors';
+import { HOME_PATH, SECTORS, sectorForPath, quickAddTypeForPath } from '../utils/sectors';
 
 interface Props {
   currentPath: string;
@@ -158,7 +158,7 @@ export const DesktopSidebar: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => onOpenQuickAdd('tarea')}
+              onClick={() => onOpenQuickAdd(quickAddTypeForPath(currentPath))}
               className="w-10 h-10 rounded-lg btn-solid-primary flex items-center justify-center transition cursor-pointer active:scale-95 shadow-xs"
               title="Nueva tarea o registro"
             >
@@ -183,7 +183,7 @@ export const DesktopSidebar: React.FC<Props> = ({
 
             <button
               type="button"
-              onClick={() => onOpenQuickAdd('tarea')}
+              onClick={() => onOpenQuickAdd(quickAddTypeForPath(currentPath))}
               className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg btn-solid-primary text-xs font-semibold transition active:scale-95 cursor-pointer shadow-xs"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2]" />

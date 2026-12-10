@@ -29,10 +29,12 @@ import {
   Smartphone,
   Wallet,
   TrendingDown,
-  Compass
+  Compass,
+  Keyboard
 } from 'lucide-react';
 import { AgendaTask, AgendaMeeting, Project, IncomeRecord, ExpenseRecord, ViewTab, SecondBrainNote } from '../types';
 import { hapticFeedback } from '../utils/haptics';
+import { getUiPreferences } from '../utils/uiPreferences';
 
 interface Props {
   isOpen: boolean;
@@ -173,11 +175,10 @@ export const CommandPaletteModal: React.FC<Props> = ({
 
     items.push({
       id: 'action-new-income',
-      title: 'Nuevo Ingreso / Cobro',
-      subtitle: 'Registrar pago cobrado o pendiente en USD o ARS',
+      title: 'Cobré: registrar un cobro',
+      subtitle: 'De un cliente (descuenta la cuota) o suelto, en USD o ARS',
       category: 'Acciones Rápidas',
       icon: <DollarSign className="w-4 h-4 text-emerald-400" />,
-      badge: 'I',
       action: () => {
         onClose();
         onOpenQuickAdd('ingreso');
@@ -214,13 +215,38 @@ export const CommandPaletteModal: React.FC<Props> = ({
 
     items.push({
       id: 'action-new-movement',
-      title: 'Nuevo Movimiento (Cobro / Ingreso de Estudio)',
-      subtitle: 'Registrar cobro, ingreso libre o movimiento financiero en el estudio',
+      title: 'Pagué: registrar un gasto del estudio',
+      subtitle: 'Hosting, dominios, proveedores y otros gastos del negocio',
       category: 'Acciones Rápidas',
-      icon: <DollarSign className="w-4 h-4 text-emerald-400" />,
+      icon: <DollarSign className="w-4 h-4 text-rose-400" />,
       action: () => {
         onClose();
-        if (onOpenQuickAdd) onOpenQuickAdd('ingreso');
+        if (onOpenQuickAdd) onOpenQuickAdd('gasto');
+      },
+    });
+
+    items.push({
+      id: 'nav-ayuda',
+      title: 'Ayuda y guías',
+      subtitle: 'Atajos de teclado, guía de objeciones y la ayuda del método',
+      category: 'Navegación',
+      icon: <Keyboard className="w-4 h-4 text-[var(--text-secondary)]" />,
+      badge: '?',
+      action: () => {
+        onClose();
+        if (onNavigate) onNavigate('/ajustes/ayuda');
+      },
+    });
+
+    items.push({
+      id: 'nav-gastos-fijos',
+      title: 'Ir a Gastos fijos',
+      subtitle: 'Hosting, dominios y suscripciones del estudio, con sus vencimientos',
+      category: 'Navegación',
+      icon: <DollarSign className="w-4 h-4 text-[var(--text-secondary)]" />,
+      action: () => {
+        onClose();
+        if (onNavigate) onNavigate('/gastos-fijos');
       },
     });
 
@@ -230,7 +256,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
       subtitle: 'Cargar gasto personal rápido en menos de 5 segundos',
       category: 'Acciones Rápidas',
       icon: <TrendingDown className="w-4 h-4 text-rose-400" />,
-      badge: 'G',
       action: () => {
         onClose();
         if (onNavigate) onNavigate('/mis-finanzas/nuevo?tipo=gasto');
@@ -256,7 +281,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
       subtitle: 'Módulo personal: patrimonio, presupuestos, metas y estudio',
       category: 'Navegación',
       icon: <Wallet className="w-4 h-4 text-emerald-400" />,
-      badge: '$',
       action: () => {
         onClose();
         if (onNavigate) onNavigate('/mis-finanzas');
@@ -309,7 +333,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
       subtitle: 'Sitios web, landing pages y aplicaciones',
       category: 'Navegación',
       icon: <Globe className="w-4 h-4 text-blue-400" />,
-      badge: '2',
       action: () => {
         onClose();
         if (onNavigate) onNavigate('/clientes/web');
@@ -323,7 +346,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
       subtitle: 'Acompañamiento, consultoría y servicios recurrentes',
       category: 'Navegación',
       icon: <GraduationCap className="w-4 h-4 text-amber-400" />,
-      badge: '3',
       action: () => {
         onClose();
         if (onNavigate) onNavigate('/clientes/paf');
@@ -377,7 +399,6 @@ export const CommandPaletteModal: React.FC<Props> = ({
       subtitle: 'Notas conectadas y vista dividida',
       category: 'Navegación',
       icon: <Network className="w-4 h-4 text-purple-400" />,
-      badge: '5',
       action: () => {
         onClose();
         if (onNavigate) onNavigate('/segundo-cerebro');
@@ -540,6 +561,12 @@ export const CommandPaletteModal: React.FC<Props> = ({
         },
       });
     });
+
+    // Con Cerebro oculto, sus comandos no aparecen
+    if (getUiPreferences().hideCerebro) {
+      const ocultos = new Set(['nav-grafo', 'nav-notas', 'nav-brain']);
+      for (let i = items.length - 1; i >= 0; i--) if (ocultos.has(items[i].id)) items.splice(i, 1);
+    }
 
     // Filter items based on query
     if (!q) {

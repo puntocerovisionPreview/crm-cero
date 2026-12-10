@@ -181,6 +181,8 @@ import { PafPricingConfigModal } from './components/PafPricingConfigModal';
 import { RepairTaskLinksModal } from './components/RepairTaskLinksModal';
 import { StudioPaymentSettingsModal } from './components/StudioPaymentSettingsModal';
 import { RegisterPaymentModal } from './components/RegisterPaymentModal';
+import { quickAddTypeForPath } from './utils/sectors';
+import { getUiPreferences } from './utils/uiPreferences';
 import { resolveTaskProject } from './utils/taskProject';
 import { getProjectPayments } from './utils/paymentPlans';
 import { Sparkles } from 'lucide-react';
@@ -1000,6 +1002,9 @@ export default function App() {
       );
 
       if (isTyping) return;
+
+      // Con Cerebro oculto, g, n y 4 no llevan a una pantalla que no ves
+      if (['g', 'n', '4'].includes(e.key.toLowerCase()) && getUiPreferences().hideCerebro) return;
 
       // '?' -> Keyboard shortcuts modal
       if (e.key === '?') {
@@ -2345,7 +2350,9 @@ export default function App() {
     const targetProject = projects.find(p => p.id === projectId);
     if (!targetProject) return;
 
-    const existingPayments = targetProject.payments || [];
+    // Si el cliente todavía no tiene la lista de pagos, se parte de lo que ya se le reconoce
+    // (cuotas viejas o ingresos vinculados), así el primer pago nuevo no los tapa.
+    const existingPayments = Array.isArray(targetProject.payments) ? targetProject.payments : getProjectPayments(targetProject, incomes);
     const isEditing = existingPayments.some(p => p.id === payment.id);
 
     // 1. IncomeRecord Synchronization (Automatic 1:1 sync, no double load)
@@ -4208,6 +4215,7 @@ export default function App() {
           onUpdatePersonalStudyItem={handleUpdateStudyItem}
           onDeletePersonalStudyItem={handleDeleteStudyItem}
           onNavigate={navigate}
+          onNotify={showToast}
           onOpenQuickAdd={(type?: any, defaultDate?: string) => {
             const validTypes: QuickAddType[] = ['tarea', 'reunion', 'proyecto', 'ingreso', 'gasto', 'objetivo'];
             const cleanType = typeof type === 'string' && validTypes.includes(type as any) ? (type as QuickAddType) : 'ingreso';
@@ -4419,6 +4427,8 @@ export default function App() {
         incomes={incomes}
         expenses={expenses}
         privacyMode={privacyMode}
+        soundEnabled={soundActive}
+        onToggleSound={handleToggleSound}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
@@ -4570,15 +4580,18 @@ export default function App() {
       )}
 
       {/* Si los avisos no te pueden llegar, lo dice (en vez de fallar en silencio) */}
-      {authToken && <AvisosHealth onOpen={() => navigate('/ajustes/automatizaciones')} />}
-
-      {/* Avisos de clientes (tareas terminadas), en cualquier pantalla */}
+      {/* Avisos flotantes en una sola pila (en el celular ya no se tapan uno al otro) */}
       {authToken && (
-        <ClientAlerts alerts={clientAlerts} onOpen={(projectId) => {
-          // La ficha abre en Inicio, donde está "Para revisar"
-          try { localStorage.setItem('paf_panel_seccion', 'inicio'); } catch { /* sin almacenamiento */ }
-          navigate(`/clientes/${projectId}`);
-        }} />
+        <div className="fixed z-[60] left-3 right-3 sm:left-auto sm:right-3 sm:w-96 bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-24 flex flex-col gap-2 pointer-events-none">
+          <AvisosHealth stacked onOpen={() => navigate('/ajustes/automatizaciones')} />
+
+          {/* Avisos de clientes (tareas terminadas), en cualquier pantalla */}
+          <ClientAlerts stacked alerts={clientAlerts} onOpen={(projectId) => {
+            // La ficha abre en Inicio, donde está "Para revisar"
+            try { localStorage.setItem('paf_panel_seccion', 'inicio'); } catch { /* sin almacenamiento */ }
+            navigate(`/clientes/${projectId}`);
+          }} />
+        </div>
       )}
 
       {/* Google Calendar Reconnect / Error Banner (401 token vencido, popup bloqueado, permiso rechazado, fallo API) */}
@@ -4596,7 +4609,7 @@ export default function App() {
         onOpenQuickAdd={() =>
           setQuickAddModal({
             isOpen: true,
-            type: 'tarea',
+            type: quickAddTypeForPath(currentRoute.path),
             defaultDate: getTodayString(),
           })
         }
@@ -4618,7 +4631,7 @@ export default function App() {
           else if (tab === 'calendario') navigate('/calendario');
           else if (tab === 'web') navigate('/clientes/web');
           else if (tab === 'paf') navigate('/clientes/paf');
-          else if (tab === 'ingresos') navigate('/finanzas');
+          else if (tab === 'ingresos') navigate('/dinero');
           else navigate('/clientes');
         }}
         onOpenProject360={(p) => {
@@ -4718,6 +4731,7 @@ export default function App() {
         onAddMeeting={handleAddMeeting}
         onAddProject={handleAddProject}
         onAddIncome={handleAddIncome}
+        onAddProjectPayment={(projectId, payment) => handleSaveProjectPayment(projectId, payment)}
         onAddExpense={handleAddExpense}
         onAddWeeklyGoal={handleAddWeeklyGoal}
       />

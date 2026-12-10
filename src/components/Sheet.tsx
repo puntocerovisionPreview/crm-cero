@@ -73,6 +73,16 @@ export const Sheet: React.FC<Props> = ({ onClose, label, className, closeButton,
     </button>
   ) : null;
 
+  // En la PC, Escape cierra (en el celular lo maneja el panel)
+  useEffect(() => {
+    if (mobile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobile, onClose]);
+
   if (mobile) {
     return (
       <Drawer.Root open onOpenChange={open => !open && onClose()} repositionInputs>

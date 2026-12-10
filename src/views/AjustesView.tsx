@@ -46,6 +46,7 @@ import { AutomationSettings } from '../components/AutomationSettings';
 import { AppHealthPanel } from '../components/AppHealthPanel';
 import { GoogleCalendarSettingsCard } from '../components/GoogleCalendarSettingsCard';
 import { Activity, Zap } from 'lucide-react';
+import { AyudaView } from './AyudaView';
 
 interface Props {
   subSection?: string;
@@ -286,8 +287,8 @@ export const AjustesView: React.FC<Props> = ({
     },
     {
       id: 'ayuda',
-      title: 'Ayuda, atajos y guías',
-      description: 'Atajos de teclado (⌘K), método PAF, 2° cerebro y diagnósticos',
+      title: 'Ayuda y guías',
+      description: 'Atajos de teclado, objeciones, calificar prospectos y buenas prácticas',
       icon: HelpCircle,
     },
     {
@@ -1177,30 +1178,8 @@ export const AjustesView: React.FC<Props> = ({
         {/* Sub-section 6: Ayuda, atajos y guías */}
         {activeSection === 'ayuda' && (
           <div className="card-swiss p-4 sm:p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] font-heading">
-              Atajos de Teclado y Utilidades
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-              {[
-                { k: '⌘K / Ctrl+K', label: 'Buscador y paleta de comandos' },
-                { k: '1', label: 'Ir a Hoy' },
-                { k: '2', label: 'Ir a Clientes' },
-                { k: '3', label: 'Ir a Dinero' },
-                { k: '4', label: 'Ir a Cerebro' },
-                { k: 'F', label: 'Modo Foco (Pantalla completa)' },
-                { k: 'T', label: 'Nueva Tarea rápida' },
-                { k: 'R', label: 'Nueva Reunión' },
-                { k: 'Esc', label: 'Cerrar panel o modal activo' },
-              ].map((item, i) => (
-                <div key={i} className="flex items-center justify-between p-2 rounded-[var(--radius-control)] bg-[var(--bg-surface-muted)] text-xs">
-                  <span className="text-[var(--text-secondary)]">{item.label}</span>
-                  <kbd className="font-mono px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px] font-bold text-[var(--text-primary)]">
-                    {item.k}
-                  </kbd>
-                </div>
-              ))}
-            </div>
+            {/* Ayuda completa (antes no tenía puerta): objeciones, calificar prospectos, atajos y buenas prácticas */}
+            <AyudaView privacyMode={privacyMode} />
 
             {onRepairTaskLinks && (
               <div className="pt-3 border-t border-[var(--border-subtle)]">

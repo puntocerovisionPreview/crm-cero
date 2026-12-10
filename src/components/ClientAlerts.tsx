@@ -27,7 +27,7 @@ const ago = (iso: string) => {
  * con la app cerrada aparece al abrirla. Se va al tocar "Revisar" o la X, o cuando la aprobás.
  * Lo leído se guarda en la base: no vuelve a aparecer en otro dispositivo.
  */
-export const ClientAlerts: React.FC<{ alerts: ClientAlert[]; onOpen: (projectId: string) => void }> = ({ alerts, onOpen }) => {
+export const ClientAlerts: React.FC<{ alerts: ClientAlert[]; onOpen: (projectId: string) => void; stacked?: boolean }> = ({ alerts, onOpen, stacked }) => {
   const [leidos, setLeidos] = useState<Set<string> | null>(null);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => subscribeAvisosLeidos(setLeidos), []);
@@ -70,25 +70,25 @@ export const ClientAlerts: React.FC<{ alerts: ClientAlert[]; onOpen: (projectId:
   const visible = expanded ? unread : unread.slice(0, 3);
 
   return (
-    <div className="fixed z-[60] right-3 left-3 sm:left-auto sm:w-96 bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-6 space-y-2 pointer-events-none" role="region" aria-label="Avisos de clientes" aria-live="polite">
+    <div className={`${stacked ? '' : 'fixed z-[60] right-3 left-3 sm:left-auto sm:w-96 bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-6'} space-y-2 pointer-events-none`} role="region" aria-label="Avisos de clientes" aria-live="polite">
       {visible.map((a) => (
-        <div key={a.key} className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-zinc-900/95 p-3 shadow-2xl shadow-black/50 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-300">
+        <div key={a.key} className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-[var(--bg-surface)] p-3 shadow-2xl shadow-black/50 backdrop-blur animate-in fade-in slide-in-from-bottom-2 duration-300">
           <CheckCircle2 className="mt-0.5 w-5 h-5 shrink-0 text-emerald-400" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-zinc-100">{a.estudio} terminó una tarea</p>
-            <p className="mt-0.5 text-xs text-zinc-300 break-words">«{a.tarea}»</p>
+            <p className="text-xs font-semibold text-[var(--text-primary)]">{a.estudio} terminó una tarea</p>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)] break-words">«{a.tarea}»</p>
             <div className="mt-2 flex items-center gap-3">
               <button type="button" onClick={() => { read([a.key]); onOpen(a.projectId); }} className="btn-solid-primary px-3 py-1 text-[11px]">Revisar</button>
-              <span className="text-[10px] text-zinc-500">{ago(a.creadoEn)}</span>
+              <span className="text-[10px] text-[var(--text-tertiary)]">{ago(a.creadoEn)}</span>
             </div>
           </div>
-          <button type="button" aria-label="Marcar como visto" onClick={() => read([a.key])} className="text-zinc-500 hover:text-zinc-200"><X className="w-4 h-4" /></button>
+          <button type="button" aria-label="Marcar como visto" onClick={() => read([a.key])} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"><X className="w-4 h-4" /></button>
         </div>
       ))}
       {unread.length > 3 && (
-        <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-zinc-700 bg-zinc-900/95 px-3 py-2 text-[11px] text-zinc-300 backdrop-blur">
-          <button type="button" onClick={() => setExpanded((v) => !v)} className="font-bold hover:text-zinc-100">{expanded ? 'Ver menos' : `Ver los ${unread.length} avisos`}</button>
-          <button type="button" onClick={() => read(unread.map((a) => a.key))} className="text-zinc-500 hover:text-zinc-200">Marcar todos como vistos</button>
+        <div className="pointer-events-auto flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-secondary)] backdrop-blur">
+          <button type="button" onClick={() => setExpanded((v) => !v)} className="font-bold hover:text-[var(--text-primary)]">{expanded ? 'Ver menos' : `Ver los ${unread.length} avisos`}</button>
+          <button type="button" onClick={() => read(unread.map((a) => a.key))} className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]">Marcar todos como vistos</button>
         </div>
       )}
     </div>
