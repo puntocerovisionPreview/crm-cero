@@ -181,6 +181,7 @@ import { PafPricingConfigModal } from './components/PafPricingConfigModal';
 import { RepairTaskLinksModal } from './components/RepairTaskLinksModal';
 import { StudioPaymentSettingsModal } from './components/StudioPaymentSettingsModal';
 import { RegisterPaymentModal } from './components/RegisterPaymentModal';
+import { quickAddTypeForPath } from './utils/sectors';
 import { resolveTaskProject } from './utils/taskProject';
 import { getProjectPayments } from './utils/paymentPlans';
 import { Sparkles } from 'lucide-react';
@@ -4422,6 +4423,8 @@ export default function App() {
         incomes={incomes}
         expenses={expenses}
         privacyMode={privacyMode}
+        soundEnabled={soundActive}
+        onToggleSound={handleToggleSound}
         theme={theme}
         onToggleTheme={toggleTheme}
       />
@@ -4573,15 +4576,18 @@ export default function App() {
       )}
 
       {/* Si los avisos no te pueden llegar, lo dice (en vez de fallar en silencio) */}
-      {authToken && <AvisosHealth onOpen={() => navigate('/ajustes/automatizaciones')} />}
-
-      {/* Avisos de clientes (tareas terminadas), en cualquier pantalla */}
+      {/* Avisos flotantes en una sola pila (en el celular ya no se tapan uno al otro) */}
       {authToken && (
-        <ClientAlerts alerts={clientAlerts} onOpen={(projectId) => {
-          // La ficha abre en Inicio, donde está "Para revisar"
-          try { localStorage.setItem('paf_panel_seccion', 'inicio'); } catch { /* sin almacenamiento */ }
-          navigate(`/clientes/${projectId}`);
-        }} />
+        <div className="fixed z-[60] left-3 right-3 sm:left-auto sm:right-3 sm:w-96 bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-24 flex flex-col gap-2 pointer-events-none">
+          <AvisosHealth stacked onOpen={() => navigate('/ajustes/automatizaciones')} />
+
+          {/* Avisos de clientes (tareas terminadas), en cualquier pantalla */}
+          <ClientAlerts stacked alerts={clientAlerts} onOpen={(projectId) => {
+            // La ficha abre en Inicio, donde está "Para revisar"
+            try { localStorage.setItem('paf_panel_seccion', 'inicio'); } catch { /* sin almacenamiento */ }
+            navigate(`/clientes/${projectId}`);
+          }} />
+        </div>
       )}
 
       {/* Google Calendar Reconnect / Error Banner (401 token vencido, popup bloqueado, permiso rechazado, fallo API) */}
@@ -4599,7 +4605,7 @@ export default function App() {
         onOpenQuickAdd={() =>
           setQuickAddModal({
             isOpen: true,
-            type: 'tarea',
+            type: quickAddTypeForPath(currentRoute.path),
             defaultDate: getTodayString(),
           })
         }

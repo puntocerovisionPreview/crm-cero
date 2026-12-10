@@ -135,3 +135,17 @@ export const HOME_PATH = '/inicio';
 export function sectorForPath(path: string): Sector | null {
   return SECTORS.find((s) => s.items.some((i) => i.match(path))) || null;
 }
+
+/**
+ * Qué abre el "+" según dónde estás: en Dinero, un cobro; en Gastos fijos, un gasto; en el resto, una tarea.
+ * (Vender no tiene alta rápida de prospecto en el "+": la prospección se carga en su pantalla.)
+ */
+export function quickAddTypeForPath(path: string): 'ingreso' | 'gasto' | 'tarea' {
+  if (path === '/gastos-fijos' || path.startsWith('/gastos-fijos/')) return 'gasto';
+  if (path === '/dinero' || path.startsWith('/dinero') || path.startsWith('/finanzas') || path.startsWith('/ingresos')) return 'ingreso';
+  // Mis finanzas tiene su propio "Cargar" (es plata tuya, no del estudio)
+  return 'tarea';
+}
+
+/** Barra de abajo del celular: siempre las mismas 4 puertas (con el "+" en el medio). */
+export const MOBILE_BAR_SECTORS: SectorKey[] = ['dia', 'prospeccion', 'clientes', 'finanzas'];

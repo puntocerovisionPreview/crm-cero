@@ -93,3 +93,19 @@ describe('PIN de finanzas personales', () => {
     expect(isPersonalPinRequired(undefined)).toBe(false);
   });
 });
+
+import { quickAddTypeForPath, MOBILE_BAR_SECTORS, SECTORS } from '../src/utils/sectors';
+
+describe('barra del celular y "+" por sección', () => {
+  it('la barra siempre tiene Mi día, Vender, Clientes y Dinero', () => {
+    expect(MOBILE_BAR_SECTORS.map(k => SECTORS.find(s => s.key === k)?.label)).toEqual(['Mi día', 'Vender', 'Clientes', 'Dinero']);
+  });
+  it('en Dinero el "+" abre un cobro, en Gastos fijos un gasto y en el resto una tarea', () => {
+    expect(quickAddTypeForPath('/dinero')).toBe('ingreso');
+    expect(quickAddTypeForPath('/gastos-fijos')).toBe('gasto');
+    expect(quickAddTypeForPath('/mis-finanzas')).toBe('tarea');
+    expect(quickAddTypeForPath('/hoy')).toBe('tarea');
+    expect(quickAddTypeForPath('/prospeccion')).toBe('tarea');
+    expect(quickAddTypeForPath('/inicio')).toBe('tarea');
+  });
+});
