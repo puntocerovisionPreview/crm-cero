@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, RefreshCw, Star, X } from 'lucide-react';
 import { AgendaTask } from '../types';
 import { pickTop3 } from '../utils/periodic';
 import { hapticFeedback } from '../utils/haptics';
+import { onTop3Change, readLocalTop3, saveTop3, syncTop3FromCloud } from '../utils/top3Store';
 
 interface Props {
   tasks: AgendaTask[];
@@ -11,20 +12,19 @@ interface Props {
   onOpenTask: (id: string) => void;
 }
 
-const storeKey = (d: string) => `cero_top3_${d}`;
-const readIds = (d: string): string[] | null => {
-  try {
-    const raw = localStorage.getItem(storeKey(d));
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
 // Tus 3 del día: la app propone las 3 más importantes; las confirmás y quedan fijas hasta mañana
 export const Top3Card: React.FC<Props> = ({ tasks, today, onToggleTask, onOpenTask }) => {
-  const [confirmed, setConfirmed] = useState<string[] | null>(() => readIds(today));
+  // Una sola elección por día: la misma en Inicio y en Hoy (y en el celu y la compu)
+  const [confirmed, setConfirmed] = useState<string[] | null>(() => readLocalTop3(today));
   const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    setConfirmed(readLocalTop3(today));
+    const off = onTop3Change((d, ids) => {
+      if (d === today) setConfirmed(ids);
+    });
+    void syncTop3FromCloud(today);
+    return off;
+  }, [today]);
 
   const suggestion = useMemo(
     () => pickTop3(tasks.filter(t => !skipped.includes(t.id)), today),
@@ -39,16 +39,12 @@ export const Top3Card: React.FC<Props> = ({ tasks, today, onToggleTask, onOpenTa
     hapticFeedback.success();
     const ids = suggestion.map(t => t.id);
     setConfirmed(ids);
-    try {
-      localStorage.setItem(storeKey(today), JSON.stringify(ids));
-    } catch {}
+    void saveTop3(today, ids);
   };
   const reset = () => {
     setConfirmed(null);
     setSkipped([]);
-    try {
-      localStorage.removeItem(storeKey(today));
-    } catch {}
+    void saveTop3(today, null);
   };
 
   return (
@@ -111,7 +107,7 @@ export const Top3Card: React.FC<Props> = ({ tasks, today, onToggleTask, onOpenTa
       </ol>
 
       {!confirmed && (
-        <button type="button" onClick={confirm} className="w-full h-10 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold cursor-pointer t-press">
+        <button type="button" onClick={confirm} className="w-full h-10 rounded-[12px] bg-[var(--accent)] text-[var(--on-accent)] text-[15px] font-semibold cursor-pointer t-press">
           Confirmar mis 3
         </button>
       )}

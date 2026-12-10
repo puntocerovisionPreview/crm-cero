@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AgendaTask, AgendaMeeting, Project, IncomeRecord, WeeklyGoal } from '../types';
 import { getTodayString, getWeekMonday, addDays } from '../utils/storage';
 import { formatCurrency } from '../utils/pricingCatalog';
@@ -55,6 +55,13 @@ export const WeeklyCloseModal: React.FC<Props> = ({
   const [aiGoals, setAiGoals] = useState<SuggestedGoal[]>([]);
   const [errorAi, setErrorAi] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // 1. Calculations for current week
@@ -73,7 +80,7 @@ export const WeeklyCloseModal: React.FC<Props> = ({
     m.notes?.toLowerCase().includes('paf') ||
     projects.some(p => p.id === m.projectId && p.projectType?.startsWith('paf'))
   );
-  const consultingHours = pafConsultingSessions.length * 1.5; // ~1h30m promedio de sesión PAF
+  // Sin horas inventadas: se cuentan las sesiones hechas
 
   // Incomes collected this week
   const weekIncomes = incomes.filter(inc => inc.date && inc.date >= weekMonday && inc.date <= weekSunday && inc.status === 'cobrado');
@@ -95,7 +102,7 @@ export const WeeklyCloseModal: React.FC<Props> = ({
         taskCompletionRate: `${taskCompletionRate}%`,
         tasksCompleted: completedTasks.length,
         tasksPending: weekTasks.length - completedTasks.length,
-        consultingHoursCompleted: `${consultingHours} horas`,
+        pafSessionsCompleted: pafConsultingSessions.length,
         incomesCollectedARS: totalArs,
         incomesCollectedUSD: totalUsd,
         activePafClients: activePafClients.map(p => ({
@@ -139,32 +146,34 @@ export const WeeklyCloseModal: React.FC<Props> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/50 backdrop-blur-sm"
       onClick={onClose}
     >
       <div 
-        className="w-full max-w-lg bg-[#121826] border border-[#263047] rounded-2xl shadow-2xl p-6 overflow-hidden relative max-h-[90vh] flex flex-col t-modal-enter"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-t-[22px] sm:rounded-[22px] shadow-2xl p-6 safe-area-pb overflow-hidden relative max-h-[90vh] flex flex-col t-modal-enter"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[#263047] shrink-0">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#8B7CF6]/20 border border-[#8B7CF6]/30 flex items-center justify-center text-[#8B7CF6]">
+            <div className="w-8 h-8 rounded-xl bg-[var(--semantic-indigo)]/20 border border-[var(--semantic-indigo)]/30 flex items-center justify-center text-[var(--semantic-indigo)]">
               <Target className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-[#E8ECF4]">
-                Cierre Semanal de Operaciones
+              <h2 className="text-base font-bold text-[var(--text-primary)]">
+                Cierre de la semana
               </h2>
-              <p className="text-xs text-[#8B95A9]">
-                Semana del {weekMonday} al {weekSunday}
+              <p className="text-xs text-[var(--text-secondary)]">
+                Semana del {weekMonday.split('-').reverse().slice(0, 2).join('/')} al {weekSunday.split('-').reverse().slice(0, 2).join('/')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#8B95A9] hover:text-[#E8ECF4] hover:bg-[#1A2233] transition"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)] transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -174,60 +183,60 @@ export const WeeklyCloseModal: React.FC<Props> = ({
         <div className="overflow-y-auto py-4 space-y-4 pr-1">
           {/* Metrics 4-grid */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-3 rounded-xl bg-[#1A2233] border border-[#263047]">
-              <span className="text-[10px] text-[#8B95A9] uppercase font-bold tracking-wider block">
+            <div className="p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]">
+              <span className="text-[10px] text-[var(--text-secondary)] uppercase font-bold tracking-wider block">
                 Cumplimiento Tareas
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-lg font-black text-[#E8ECF4] font-mono">
+                <span className="text-lg font-black text-[var(--text-primary)] font-mono">
                   {taskCompletionRate}%
                 </span>
-                <span className="text-xs text-[#8B95A9]">
+                <span className="text-xs text-[var(--text-secondary)]">
                   ({completedTasks.length}/{weekTasks.length})
                 </span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#1A2233] border border-[#263047]">
-              <span className="text-[10px] text-[#8B95A9] uppercase font-bold tracking-wider block">
-                Consultoría PAF 1:1
+            <div className="p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]">
+              <span className="text-[10px] text-[var(--text-secondary)] uppercase font-bold tracking-wider block">
+                Sesiones PAF
               </span>
               <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-lg font-black text-[#D45B9E] font-mono">
-                  {consultingHours} hs
+                <span className="text-lg font-black text-[var(--text-primary)] font-mono">
+                  {pafConsultingSessions.length}
                 </span>
-                <span className="text-xs text-[#8B95A9]">
-                  ({pafConsultingSessions.length} ses.)
+                <span className="text-xs text-[var(--text-secondary)]">
+                  {pafConsultingSessions.length === 1 ? 'hecha' : 'hechas'}
                 </span>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#1A2233] border border-[#263047]">
-              <span className="text-[10px] text-[#8B95A9] uppercase font-bold tracking-wider block">
+            <div className="p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]">
+              <span className="text-[10px] text-[var(--text-secondary)] uppercase font-bold tracking-wider block">
                 Cobrado en ARS
               </span>
-              <span className="text-lg font-black text-[#34C38F] font-mono block mt-1">
+              <span className="text-lg font-black text-[var(--semantic-green)] font-mono block mt-1">
                 {privacyMode ? '$ ••••••' : formatCurrency(totalArs, 'ARS')}
               </span>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#1A2233] border border-[#263047]">
-              <span className="text-[10px] text-[#8B95A9] uppercase font-bold tracking-wider block">
+            <div className="p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]">
+              <span className="text-[10px] text-[var(--text-secondary)] uppercase font-bold tracking-wider block">
                 Cobrado en USD
               </span>
-              <span className="text-lg font-black text-[#22B8CF] font-mono block mt-1">
+              <span className="text-lg font-black text-[var(--semantic-green)] font-mono block mt-1">
                 {privacyMode ? '$ ••••••' : formatCurrency(totalUsd, 'USD')}
               </span>
             </div>
           </div>
 
           {/* AI Strategy Suggestion Section */}
-          <div className="p-4 rounded-xl bg-[#1A2233] border border-[#263047] space-y-3">
+          <div className="p-4 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#8B7CF6]" />
-                <span className="text-xs font-bold text-[#E8ECF4]">
-                  Planificar Próxima Semana con Gemini
+                <Sparkles className="w-4 h-4 text-[var(--semantic-indigo)]" />
+                <span className="text-xs font-bold text-[var(--text-primary)]">
+                  Ideas para la próxima semana
                 </span>
               </div>
 
@@ -235,7 +244,7 @@ export const WeeklyCloseModal: React.FC<Props> = ({
                 type="button"
                 onClick={handleGenerateAiGoals}
                 disabled={loadingAi}
-                className="px-3 py-1.5 rounded-xl bg-[#4C8DFF] hover:bg-[#3B7BF0] text-white text-xs font-semibold flex items-center gap-1.5 shadow transition-[color,background-color,border-color,opacity,box-shadow,transform,width,stroke-dashoffset] disabled:opacity-50 cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-[var(--on-accent)] text-xs font-semibold flex items-center gap-1.5 shadow transition-[color,background-color,border-color,opacity,box-shadow,transform,width,stroke-dashoffset] disabled:opacity-50 cursor-pointer"
               >
                 {loadingAi ? (
                   <>
@@ -245,7 +254,7 @@ export const WeeklyCloseModal: React.FC<Props> = ({
                 ) : (
                   <>
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Sugerir Objetivos</span>
+                    <span>Sugerir</span>
                   </>
                 )}
               </button>
@@ -259,20 +268,20 @@ export const WeeklyCloseModal: React.FC<Props> = ({
             )}
 
             {aiGoals.length > 0 && (
-              <div className="space-y-2 pt-2 border-t border-[#263047]">
-                <span className="text-[11px] text-[#8B95A9] font-medium block">
-                  Objetivos estratégicos recomendados:
+              <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+                <span className="text-[11px] text-[var(--text-secondary)] font-medium block">
+                  Sugerencias (aceptá las que te sirvan):
                 </span>
                 {aiGoals.map((g, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[#121826] border border-[#263047]"
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
                   >
                     <div className="min-w-0">
-                      <p className="text-xs font-medium text-[#E8ECF4] leading-snug">
+                      <p className="text-xs font-medium text-[var(--text-primary)] leading-snug">
                         {g.title}
                       </p>
-                      <span className="text-[10px] text-[#8B95A9] uppercase font-mono tracking-wider">
+                      <span className="text-[10px] text-[var(--text-secondary)] uppercase font-mono tracking-wider">
                         {g.category}
                       </span>
                     </div>
@@ -283,8 +292,8 @@ export const WeeklyCloseModal: React.FC<Props> = ({
                       disabled={g.added}
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 transition ${
                         g.added
-                          ? 'bg-[#34C38F]/20 text-[#34C38F] border border-[#34C38F]/30'
-                          : 'bg-[#263047] hover:bg-[#384666] text-[#E8ECF4] cursor-pointer'
+                          ? 'bg-[var(--semantic-green)]/20 text-[var(--semantic-green)] border border-[var(--semantic-green)]/30'
+                          : 'bg-[var(--bg-surface-muted)] hover:bg-[var(--border-subtle)] text-[var(--text-primary)] cursor-pointer'
                       }`}
                     >
                       {g.added ? (
@@ -307,11 +316,11 @@ export const WeeklyCloseModal: React.FC<Props> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-3 border-t border-[#263047] flex justify-end shrink-0">
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-[#263047] hover:bg-[#384666] text-xs font-semibold text-[#E8ECF4] transition cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[var(--bg-surface-muted)] hover:bg-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] transition cursor-pointer"
           >
             Cerrar
           </button>

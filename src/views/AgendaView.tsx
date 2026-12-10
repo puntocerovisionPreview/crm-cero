@@ -35,8 +35,12 @@ import {
   FastForward,
   MoveRight,
   GripVertical,
-  ArrowUpDown
+  ArrowUpDown,
+  Moon
 } from 'lucide-react';
+import { Top3Card } from '../components/Top3Card';
+import { DayCloseModal } from '../components/DayCloseModal';
+import { JournalEntry, subscribeJournal } from '../utils/journal';
 import { getTaskCategoryConfig, TASK_PRIORITIES } from '../utils/taskCategories';
 import {
   getTodayString,
@@ -130,6 +134,24 @@ interface Props {
   usdRate?: number;
   onSavePayment?: (projectId: string, payment: Payment, options?: any) => void;
   onDeletePayment?: (projectId: string, paymentId: string) => void;
+  showToast?: (msg: string, onUndo?: () => void) => void;
+}
+
+const AGENDA_VIEW_KEY = 'cero_hoy_vista';
+const MAS_DEL_DIA_KEY = 'cero_hoy_mas_del_dia';
+
+function readSavedAgendaView(): Partial<{
+  startDateStr: string;
+  activeMobileDayIndex: number;
+  desktopViewMode: 'dia' | 'semana' | 'enfoque' | 'lista' | 'kanban' | 'eisenhower';
+  desktopFilter: 'todos' | 'pendientes' | 'reuniones' | 'tareas';
+  mobileTab: 'dia' | 'semana' | 'kanban' | 'eisenhower' | 'objetivos';
+}> {
+  try {
+    return JSON.parse(sessionStorage.getItem(AGENDA_VIEW_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
 }
 
 // Utility to reorder tasks in an array by dragging
@@ -188,6 +210,7 @@ export const AgendaView: React.FC<Props> = ({
   usdRate,
   onSavePayment,
   onDeletePayment,
+  showToast,
 }) => {
   // Quick Register Payment Modal State for Agenda Billing Widget
   const [selectedProjectForPayment, setSelectedProjectForPayment] = useState<Project | null>(null);
@@ -223,8 +246,8 @@ export const AgendaView: React.FC<Props> = ({
   );
   const [activeDrag, setActiveDrag] = useState<{ type: 'tarea' | 'reunion'; title: string; keyboard: boolean } | null>(null);
 
-  // La agenda tiene montadas a la vez la vista de celular y la de computadora (una oculta por CSS).
-  // Solo la visible acepta arrastres; si no, la oculta (tamaño cero) "tapaba" las zonas reales.
+  // Se dibuja una sola versión (celular o computadora) según el ancho: antes estaban las dos montadas
+  // (una oculta por CSS) y cada tarjeta abría sus suscripciones y relojes dos veces.
   const [dndScope, setDndScope] = useState<'mobile' | 'desktop'>(() =>
     typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'mobile'
   );
@@ -305,13 +328,22 @@ export const AgendaView: React.FC<Props> = ({
       }
     : undefined;
 
-  const [startDateStr, setStartDateStr] = useState<string>(getTodayString());
-  const [activeMobileDayIndex, setActiveMobileDayIndex] = useState<number>(0);
+  // Vista, día y filtro se recuerdan en la pestaña: abrir una tarea y volver no te saca de donde estabas
+  const savedView = useMemo(() => readSavedAgendaView(), []);
+  const [startDateStr, setStartDateStr] = useState<string>(savedView.startDateStr || getTodayString());
+  const [activeMobileDayIndex, setActiveMobileDayIndex] = useState<number>(savedView.activeMobileDayIndex ?? 0);
   const [showInfoModal, setShowInfoModal] = useState(false);
-  const [desktopViewMode, setDesktopViewMode] = useState<'dia' | 'semana' | 'enfoque' | 'lista' | 'kanban' | 'eisenhower'>('dia');
-  const [desktopFilter, setDesktopFilter] = useState<'todos' | 'pendientes' | 'reuniones' | 'tareas'>('todos');
+  const [desktopViewMode, setDesktopViewMode] = useState<'dia' | 'semana' | 'enfoque' | 'lista' | 'kanban' | 'eisenhower'>(savedView.desktopViewMode || 'dia');
+  const [desktopFilter, setDesktopFilter] = useState<'todos' | 'pendientes' | 'reuniones' | 'tareas'>(savedView.desktopFilter || 'todos');
   const [agendaTab, setAgendaTab] = useState<'dia' | 'calendario' | 'objetivos'>('calendario');
-  const [mobileTab, setMobileTab] = useState<'dia' | 'semana' | 'kanban' | 'eisenhower' | 'objetivos'>('dia');
+  const [mobileTab, setMobileTab] = useState<'dia' | 'semana' | 'kanban' | 'eisenhower' | 'objetivos'>(savedView.mobileTab || 'dia');
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(AGENDA_VIEW_KEY, JSON.stringify({ startDateStr, activeMobileDayIndex, desktopViewMode, desktopFilter, mobileTab }));
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [startDateStr, activeMobileDayIndex, desktopViewMode, desktopFilter, mobileTab]);
   const [selectedItemForDetail, setSelectedItemForDetail] = useState<{
     type: 'tarea' | 'reunion';
     data: AgendaTask | AgendaMeeting;
@@ -486,6 +518,206 @@ export const AgendaView: React.FC<Props> = ({
     return { fTasks, fMeetings };
   };
 
+  // ---- HOY: orden fijo (fecha + Tus 3, rutina, la lista del día) y lo demás plegado en "Más del día" ----
+  const [masDelDiaOpen, setMasDelDiaOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(MAS_DEL_DIA_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleMasDelDia = () =>
+    setMasDelDiaOpen(v => {
+      try {
+        localStorage.setItem(MAS_DEL_DIA_KEY, v ? '0' : '1');
+      } catch {
+        /* sin almacenamiento */
+      }
+      return !v;
+    });
+  const [showDayClose, setShowDayClose] = useState(false);
+  const [journal, setJournal] = useState<Record<string, JournalEntry>>({});
+  useEffect(() => subscribeJournal(setJournal, 7), []);
+
+  const renderToday = () => {
+    const todayTasks = tasks.filter(t => t.date === today);
+    const todayMeetings = meetings.filter(m => m.date === today);
+    const pendingTasks = todayTasks.filter(t => !t.completed).length;
+    const pendingMeetings = todayMeetings.filter(m => !m.completed).length;
+    const overdueTasks = tasks.filter(t => t.date && t.date < today && !t.completed);
+    const dayClosed = Boolean(journal[today]);
+    const evening = new Date().getHours() >= 18;
+    const dateLabel = new Date(`${today}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const summary =
+      pendingTasks + pendingMeetings === 0
+        ? 'Nada pendiente para hoy.'
+        : `Te ${pendingTasks + pendingMeetings === 1 ? 'queda' : 'quedan'} ${[
+            pendingTasks ? `${pendingTasks} ${pendingTasks === 1 ? 'tarea' : 'tareas'}` : '',
+            pendingMeetings ? `${pendingMeetings} ${pendingMeetings === 1 ? 'reunión' : 'reuniones'}` : '',
+          ].filter(Boolean).join(' y ')}.`;
+    const pill = 'h-9 px-3.5 rounded-full text-[14px] font-medium flex items-center gap-1.5 cursor-pointer border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors';
+    const openItem = (item: { type: 'tarea' | 'reunion'; data: AgendaTask | AgendaMeeting }) => {
+      if (onOpenItemDetail) onOpenItemDetail(item.data.id, item.type);
+      else setSelectedItemForDetail(item);
+    };
+
+    return (
+      <div className="space-y-4">
+        {/* 1. La fecha y cuánto queda */}
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold uppercase tracking-wide text-[var(--text-tertiary)] capitalize">{dateLabel}</p>
+            <h1 className="text-[22px] sm:text-[26px] leading-tight font-semibold tracking-tight text-[var(--text-primary)]">{summary}</h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => onOpenQuickAdd('tarea', today)} className="h-9 px-3.5 rounded-full text-[14px] font-semibold flex items-center gap-1.5 cursor-pointer bg-[var(--accent)] text-[var(--on-accent)]">
+              <Plus className="w-4 h-4" aria-hidden /> Tarea
+            </button>
+            <button type="button" onClick={() => onOpenQuickAdd('reunion', today)} className={pill}>
+              <Calendar className="w-4 h-4" aria-hidden /> Reunión
+            </button>
+            {onNavigate && (
+              <button type="button" onClick={() => onNavigate('/foco')} className={pill} title="Pantalla sin distracciones, con reloj">
+                <Target className="w-4 h-4" aria-hidden /> Foco
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                hapticFeedback.light();
+                setShowDayClose(true);
+              }}
+              className={evening && !dayClosed ? 'h-9 px-3.5 rounded-full text-[14px] font-medium flex items-center gap-1.5 cursor-pointer bg-[#5856D6] text-white' : pill}
+            >
+              <Moon className="w-4 h-4" aria-hidden /> {dayClosed ? 'Día cerrado ✓' : 'Cerrar el día'}
+            </button>
+          </div>
+        </header>
+
+        {/* Celular: una columna en orden (Tus 3, rutina, el día, la semana). Compu: el día a la derecha. */}
+        <div className="flex flex-col lg:flex-row lg:items-start gap-4">
+          <div className="contents lg:flex lg:flex-col lg:gap-4 lg:w-[42%] lg:shrink-0 min-w-0">
+            {/* 2. Tus 3 (la misma elección que en Inicio) */}
+            <div className="order-1 lg:order-none min-w-0">
+              <Top3Card tasks={tasks} today={today} onToggleTask={onToggleTask} onOpenTask={id => openItem({ type: 'tarea', data: tasks.find(t => t.id === id)! })} />
+            </div>
+            {/* 3. La rutina */}
+            <div className="order-2 lg:order-none min-w-0">
+              <DailyRoutineCard />
+            </div>
+            {/* Lo que querés lograr esta semana */}
+            <div className="order-4 lg:order-none min-w-0">
+              <WeeklyGoalsWidget
+                weekStart={currentWeekMonday}
+                goals={weeklyGoals || []}
+                onAddGoal={(title, category) => onAddWeeklyGoal?.(title, category, currentWeekMonday)}
+                onToggleGoal={(id) => onToggleWeeklyGoal?.(id)}
+                onUpdateGoal={(id, updates) => onUpdateWeeklyGoal?.(id, updates)}
+                onDeleteGoal={(id) => onDeleteWeeklyGoal?.(id)}
+              />
+            </div>
+          </div>
+
+          {/* 4. La lista del día, con las atrasadas arriba */}
+          <div className="order-3 lg:order-none flex-1 min-w-0 space-y-3">
+            {overdueTasks.length > 0 && (
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[var(--semantic-red-subtle)] border border-[var(--border-subtle)] text-[var(--semantic-red)] text-[14px]">
+                <span className="font-semibold">
+                  {overdueTasks.length} {overdueTasks.length === 1 ? 'tarea atrasada' : 'tareas atrasadas'} de días anteriores
+                </span>
+                <button type="button" onClick={handleMoveOverdueToToday} className="font-bold underline shrink-0 cursor-pointer">
+                  Traer a hoy
+                </button>
+              </div>
+            )}
+            <div className="flex justify-end">
+              <TaskSortControl value={taskSortMode} onChange={setTaskSortMode} className="justify-end" />
+            </div>
+            <DayColumn
+              dndScope={dndScope}
+              dndEnabled={true}
+              dateStr={today}
+              isToday={true}
+              tasks={todayTasks}
+              meetings={todayMeetings}
+              projects={projects}
+              missions={currentWeekMissions}
+              pendingCount={pendingTasks + pendingMeetings}
+              onToggleTask={onToggleTask}
+              onToggleMeeting={handleToggleMeetingWithCheckout}
+              onMoveTaskDate={onMoveTaskDate}
+              onMoveMeetingDate={onMoveMeetingDate}
+              onDeleteTask={onDeleteTask}
+              onDeleteMeeting={onDeleteMeeting}
+              onOpenQuickAdd={onOpenQuickAdd}
+              onToggleSubtask={onToggleSubtask}
+              onAddSubtask={onAddSubtask}
+              onDeleteSubtask={onDeleteSubtask}
+              onReorderTasks={onReorderTasks}
+              onSelectItem={openItem}
+              onMovePendingToTomorrow={() => handleMoveTodayPendingToTomorrow(today)}
+            />
+          </div>
+        </div>
+
+        {/* 5. Más del día: plegado (se recuerda abierto o cerrado) */}
+        <section className="cd-card overflow-hidden">
+          <button
+            type="button"
+            onClick={toggleMasDelDia}
+            aria-expanded={masDelDiaOpen}
+            className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer"
+          >
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-[var(--text-primary)]">Más del día</span>
+              <span className="block text-[13px] text-[var(--text-secondary)] truncate">
+                Objetivos del mes, contenido, prospección, cobros, cómo repartís el día y otras vistas
+              </span>
+            </span>
+            <ChevronDown className={`w-5 h-5 text-[var(--text-tertiary)] shrink-0 transition-transform ${masDelDiaOpen ? 'rotate-180' : ''}`} aria-hidden />
+          </button>
+          {masDelDiaOpen && (
+            <div className="px-3 sm:px-4 pb-4 pt-1 space-y-4 border-t border-[var(--border-subtle)]">
+              <div className="flex flex-wrap gap-2 pt-3">
+                <span className="text-[13px] text-[var(--text-tertiary)] self-center">Ver como:</span>
+                <button type="button" onClick={() => (dndScope === 'mobile' ? setMobileTab('kanban') : setDesktopViewMode('kanban'))} className={pill}>
+                  <FolderKanban className="w-4 h-4" aria-hidden /> Kanban
+                </button>
+                <button type="button" onClick={() => (dndScope === 'mobile' ? setMobileTab('eisenhower') : setDesktopViewMode('eisenhower'))} className={pill}>
+                  <LayoutGrid className="w-4 h-4" aria-hidden /> Urgente / importante
+                </button>
+              </div>
+              <MorningBriefingCard
+                tasks={tasks}
+                meetings={meetings}
+                incomes={incomes}
+                onMoveOverdueToToday={handleMoveOverdueToToday}
+                onMoveTodayPendingToTomorrow={() => handleMoveTodayPendingToTomorrow(today)}
+                onOpenQuickAdd={onOpenQuickAdd}
+                onNavigateToCalendar={() => (onNavigateToCalendar ? onNavigateToCalendar() : onNavigate?.('/calendario'))}
+              />
+              <MandalaHoyCard onNavigate={onNavigate} />
+              <ContentTodayCard onNavigate={onNavigate} />
+              <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
+              <AgendaBillingWidget
+                projects={projects}
+                incomes={incomes}
+                studioSettings={studioSettings}
+                privacyMode={privacyMode}
+                onNavigate={onNavigate}
+                onOpenRegisterPayment={(p) => {
+                  setSelectedProjectForPayment(p);
+                  setShowRegisterPaymentModal(true);
+                }}
+              />
+              <DailyTimeBudgetWidget dateStr={today} isToday={true} defaultCollapsed={true} />
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  };
+
   return (
     <DndContext
       sensors={dndSensors}
@@ -499,6 +731,7 @@ export const AgendaView: React.FC<Props> = ({
     >
     <div className="space-y-4 pb-24">
       {/* MOBILE SEGMENTED BAR & QUICK ACTIONS (Visible only on Mobile) */}
+      {dndScope === 'mobile' && (
       <div className="lg:hidden space-y-3">
         {/* Mobile Segmented Switcher */}
         <div className="flex items-center gap-1 overflow-x-auto bg-zinc-900/95 p-1 rounded-2xl border border-zinc-800 shadow-md no-scrollbar">
@@ -515,7 +748,7 @@ export const AgendaView: React.FC<Props> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Mi Día</span>
+            <span>Hoy</span>
           </button>
 
           <button
@@ -531,7 +764,7 @@ export const AgendaView: React.FC<Props> = ({
             }`}
           >
             <Calendar className="w-3.5 h-3.5" />
-            <span>7 Días</span>
+            <span>Semana</span>
           </button>
 
 
@@ -548,7 +781,7 @@ export const AgendaView: React.FC<Props> = ({
             }`}
           >
             <Target className="w-3.5 h-3.5" />
-            <span>Objetivos</span>
+            <span>Esta semana</span>
             {weekGoals.length > 0 && (
               <span className="text-[9px] px-1 py-0.2 rounded-full bg-black/30 text-white font-mono">
                 {completedGoalsCount}/{weekGoals.length}
@@ -648,104 +881,19 @@ export const AgendaView: React.FC<Props> = ({
           </div>
         </div>
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* MOBILE CONTENT ROUTING (Segmented & Clutter-Free)         */}
       {/* ======================================================== */}
+      {dndScope === 'mobile' && (
       <div className="lg:hidden space-y-4">
-        {mobileTab !== 'objetivos' && (
+        {mobileTab !== 'objetivos' && mobileTab !== 'dia' && (
           <TaskSortControl value={taskSortMode} onChange={setTaskSortMode} className="justify-end" />
         )}
 
         {/* MOBILE MODE 1: MI DÍA (Focused, High-Spacing, Clean) */}
-        {mobileTab === 'dia' && (
-          <div className="space-y-3.5">
-            {/* Hoy, en orden: el día (lo próximo), la rutina, lo atrasado, todo el día y lo demás */}
-            <TodayFocusBanner
-              todayStr={today}
-              todayTasks={tasks.filter(t => t.date === today)}
-              todayMeetings={meetings.filter(m => m.date === today)}
-              onToggleTask={onToggleTask}
-              onToggleMeeting={handleToggleMeetingWithCheckout}
-              onOpenQuickAdd={onOpenQuickAdd}
-              onOpenFocus={() => onNavigate && onNavigate('/foco')}
-            />
-            <DailyRoutineCard />
-            <MandalaHoyCard onNavigate={onNavigate} />
-            <ContentTodayCard onNavigate={onNavigate} />
-            <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
-
-            {/* Solo si hay atrasadas: traerlas a hoy */}
-            {(() => {
-              const overdueTasks = tasks.filter(t => t.date && t.date < today && !t.completed);
-              return overdueTasks.length > 0 ? (
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-[13px]">
-                  <span className="font-semibold">
-                    {overdueTasks.length} {overdueTasks.length === 1 ? 'tarea atrasada' : 'tareas atrasadas'} de días anteriores
-                  </span>
-                  <button type="button" onClick={handleMoveOverdueToToday} className="font-bold underline hover:text-rose-200 shrink-0">
-                    Traer a hoy
-                  </button>
-                </div>
-              ) : null;
-            })()}
-
-            {/* Today's Full Day Column in Mobile Mode */}
-            <DayColumn
-              dndScope="mobile"
-              dndEnabled={dndScope === "mobile"}
-              dateStr={today}
-              isToday={true}
-              tasks={tasks.filter(t => t.date === today)}
-              meetings={meetings.filter(m => m.date === today)}
-              projects={projects}
-              missions={currentWeekMissions}
-              pendingCount={
-                tasks.filter(t => t.date === today && !t.completed).length +
-                meetings.filter(m => m.date === today && !m.completed).length
-              }
-              onToggleTask={onToggleTask}
-              onToggleMeeting={handleToggleMeetingWithCheckout}
-              onMoveTaskDate={onMoveTaskDate}
-              onMoveMeetingDate={onMoveMeetingDate}
-              onDeleteTask={onDeleteTask}
-              onDeleteMeeting={onDeleteMeeting}
-              onOpenQuickAdd={onOpenQuickAdd}
-              onToggleSubtask={onToggleSubtask}
-              onAddSubtask={onAddSubtask}
-              onDeleteSubtask={onDeleteSubtask}
-              onReorderTasks={onReorderTasks}
-              onSelectItem={(item) => {
-                if (onOpenItemDetail) {
-                  onOpenItemDetail(item.data.id, item.type);
-                } else {
-                  setSelectedItemForDetail(item);
-                }
-              }}
-              onMovePendingToTomorrow={() => handleMoveTodayPendingToTomorrow(today)}
-            />
-
-            {/* Widget de Cobranzas & Saldos Activos */}
-            <AgendaBillingWidget
-              projects={projects}
-              incomes={incomes}
-              studioSettings={studioSettings}
-              privacyMode={privacyMode}
-              onNavigate={onNavigate}
-              onOpenRegisterPayment={(p) => {
-                setSelectedProjectForPayment(p);
-                setShowRegisterPaymentModal(true);
-              }}
-            />
-
-            {/* Distribución de Jornada (Time Budget Flexible): plegada en el celular */}
-            <DailyTimeBudgetWidget
-              dateStr={today}
-              isToday={true}
-              defaultCollapsed={true}
-            />
-          </div>
-        )}
+        {mobileTab === 'dia' && renderToday()}
 
         {/* MOBILE MODE 2: 7 DÍAS (Horizontal Pills + Day Column) */}
         {mobileTab === 'semana' && (
@@ -902,10 +1050,12 @@ export const AgendaView: React.FC<Props> = ({
           />
         )}
       </div>
+      )}
 
       {/* ======================================================== */}
       {/* DESKTOP CONTENT ROUTING (Full Layout with Views & Grids) */}
       {/* ======================================================== */}
+      {dndScope === 'desktop' && (
       <div className="hidden lg:block space-y-4">
         {/* TAB 1: OBJETIVOS SEMANALES DEDICATED WORKSPACE */}
         {agendaTab === 'objetivos' && (
@@ -999,10 +1149,10 @@ export const AgendaView: React.FC<Props> = ({
 
               {/* Center / Right: Filter Badges + Quick Add + Week Progress */}
               <div className="flex items-center gap-3 flex-wrap justify-between md:justify-end">
-                <TaskSortControl value={taskSortMode} onChange={setTaskSortMode} />
+                {desktopViewMode !== 'dia' && <TaskSortControl value={taskSortMode} onChange={setTaskSortMode} />}
 
-                {/* Filter Pills */}
-                <div className="flex items-center bg-[var(--bg-app)] p-0.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)]">
+                {/* Filter Pills: solo donde filtran (en Día no hacen nada) */}
+                <div className={`${desktopViewMode === 'dia' ? 'hidden' : 'flex'} items-center bg-[var(--bg-app)] p-0.5 rounded-[var(--radius-control)] border border-[var(--border-subtle)]`}>
                   {(['todos', 'pendientes', 'reuniones', 'tareas'] as const).map(f => (
                     <button
                       key={f}
@@ -1051,7 +1201,7 @@ export const AgendaView: React.FC<Props> = ({
             </div>
 
             {/* TIRA COMPACTA: Misiones Activas de la Semana */}
-            {currentWeekMissions.length > 0 && (
+            {currentWeekMissions.length > 0 && desktopViewMode !== 'dia' && (
               <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-3 shadow-xs">
                 <div className="flex items-center justify-between gap-2 mb-2 text-xs">
                   <div className="flex items-center gap-2">
@@ -1082,7 +1232,7 @@ export const AgendaView: React.FC<Props> = ({
                         onClick={() => onNavigate('/semana')}
                         className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer flex items-center gap-1"
                       >
-                        <span>Ir a /semana</span>
+                        <span>Ver en Semana</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     )}
@@ -1135,56 +1285,7 @@ export const AgendaView: React.FC<Props> = ({
             )}
 
             {/* VIEW 0: DÍA (Foco del Día + Widgets Bento) */}
-            {desktopViewMode === 'dia' && (
-              <div className="space-y-4">
-                <TodayFocusBanner
-                  todayStr={today}
-                  todayTasks={tasks.filter(t => t.date === today)}
-                  todayMeetings={meetings.filter(m => m.date === today)}
-                  onToggleTask={onToggleTask}
-                  onToggleMeeting={handleToggleMeetingWithCheckout}
-                  onOpenQuickAdd={onOpenQuickAdd}
-                  onOpenFocus={() => onNavigate && onNavigate('/foco')}
-                />
-                <DailyRoutineCard />
-                <MandalaHoyCard onNavigate={onNavigate} />
-                <ContentTodayCard onNavigate={onNavigate} />
-                <ProspectingTodayCard onOpen={() => onNavigate?.('/prospeccion')} />
-
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start w-full">
-                  <div className="space-y-4 min-w-0">
-                    {/* Widget de Cobranzas & Saldos Activos */}
-                    <AgendaBillingWidget
-                      projects={projects}
-                      incomes={incomes}
-                      studioSettings={studioSettings}
-                      privacyMode={privacyMode}
-                      onNavigate={onNavigate}
-                      onOpenRegisterPayment={(p) => {
-                        setSelectedProjectForPayment(p);
-                        setShowRegisterPaymentModal(true);
-                      }}
-                    />
-                    <DailyTimeBudgetWidget
-                      dateStr={today}
-                      isToday={true}
-                      defaultCollapsed={true}
-                    />
-                  </div>
-
-                  <div className="space-y-4 min-w-0">
-                    <WeeklyGoalsWidget
-                      weekStart={currentWeekMonday}
-                      goals={weeklyGoals || []}
-                      onAddGoal={(title, category) => onAddWeeklyGoal?.(title, category, currentWeekMonday)}
-                      onToggleGoal={(id) => onToggleWeeklyGoal?.(id)}
-                      onUpdateGoal={(id, updates) => onUpdateWeeklyGoal?.(id, updates)}
-                      onDeleteGoal={(id) => onDeleteWeeklyGoal?.(id)}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
+            {desktopViewMode === 'dia' && renderToday()}
 
             {/* VIEW KANBAN: Tablero Ágil (Por hacer · En curso · Hecho) */}
             {desktopViewMode === 'kanban' && (
@@ -1818,6 +1919,7 @@ export const AgendaView: React.FC<Props> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Interactive Detail Modal for Tasks & Meetings */}
       <ItemDetailModal
@@ -1880,9 +1982,27 @@ export const AgendaView: React.FC<Props> = ({
         }}
       />
 
+      {/* Un solo cierre: Cerrar el día (de viernes a domingo suma el paso de la semana) */}
+      <DayCloseModal
+        isOpen={showDayClose}
+        onClose={() => setShowDayClose(false)}
+        tasks={tasks}
+        today={today}
+        initialText={journal[today]?.text || ''}
+        onMoveTaskDate={onMoveTaskDate}
+        onMoveTasksDate={onMoveTasksDate}
+        onToggleTask={onToggleTask}
+        showToast={showToast}
+        onOpenWeekClose={() => {
+          setShowDayClose(false);
+          setShowWeeklyCloseModal(true);
+        }}
+      />
+
       {/* CIERRE SEMANAL ESTRATÉGICO & METRICS */}
       {showWeeklyCloseModal && (
         <WeeklyCloseModal
+          privacyMode={privacyMode}
           isOpen={showWeeklyCloseModal}
           onClose={() => setShowWeeklyCloseModal(false)}
           tasks={tasks}

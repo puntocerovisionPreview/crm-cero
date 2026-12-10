@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, Moon, X } from 'lucide-react';
+import { ArrowRight, Check, Moon, Target, X } from 'lucide-react';
 import { AgendaTask } from '../types';
 import { addDays } from '../utils/dates';
 import { saveJournalEntry } from '../utils/journal';
@@ -14,10 +14,21 @@ interface Props {
   onMoveTaskDate: (id: string, date: string) => void;
   onToggleTask: (id: string) => void;
   showToast?: (msg: string) => void;
+  /** Mover varias con un solo aviso */
+  onMoveTasksDate?: (ids: string[], date: string) => void;
+  /** Viernes a domingo: el cierre suma el paso de la semana */
+  onOpenWeekClose?: () => void;
+}
+
+/** Viernes, sábado y domingo el cierre del día ofrece cerrar la semana. */
+export function isWeekCloseDay(date: string): boolean {
+  const [y, m, d] = date.split('-').map(Number);
+  const wd = new Date(y, (m || 1) - 1, d || 1, 12).getDay();
+  return wd === 5 || wd === 6 || wd === 0;
 }
 
 // Cierre del día en 2 minutos: lo hecho, lo pendiente a mañana y una línea de bitácora
-export const DayCloseModal: React.FC<Props> = ({ isOpen, onClose, tasks, today, initialText = '', onMoveTaskDate, onToggleTask, showToast }) => {
+export const DayCloseModal: React.FC<Props> = ({ isOpen, onClose, tasks, today, initialText = '', onMoveTaskDate, onToggleTask, showToast, onMoveTasksDate, onOpenWeekClose }) => {
   const [text, setText] = useState(initialText);
   const [moved, setMoved] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -44,7 +55,8 @@ export const DayCloseModal: React.FC<Props> = ({ isOpen, onClose, tasks, today, 
 
   const moveAll = () => {
     hapticFeedback.success();
-    pending.forEach(t => onMoveTaskDate(t.id, tomorrow));
+    if (onMoveTasksDate) onMoveTasksDate(pending.map(t => t.id), tomorrow);
+    else pending.forEach(t => onMoveTaskDate(t.id, tomorrow));
     setMoved(m => m + pending.length);
   };
 
@@ -93,7 +105,7 @@ export const DayCloseModal: React.FC<Props> = ({ isOpen, onClose, tasks, today, 
           <div className="flex items-center justify-between">
             <p className="text-[13px] font-semibold text-[var(--text-secondary)]">{pending.length ? `Quedan ${pending.length} pendientes` : 'No queda nada pendiente 🎉'}</p>
             {pending.length > 0 && (
-              <button type="button" onClick={moveAll} className="h-8 px-3 rounded-full bg-[var(--accent)] text-white text-[12px] font-semibold flex items-center gap-1 cursor-pointer">
+              <button type="button" onClick={moveAll} className="h-8 px-3 rounded-full bg-[var(--accent)] text-[var(--on-accent)] text-[12px] font-semibold flex items-center gap-1 cursor-pointer">
                 Todas a mañana <ArrowRight className="w-3.5 h-3.5" aria-hidden />
               </button>
             )}
@@ -134,7 +146,25 @@ export const DayCloseModal: React.FC<Props> = ({ isOpen, onClose, tasks, today, 
           />
         </div>
 
-        <button type="button" onClick={save} disabled={saving} className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold disabled:opacity-60 cursor-pointer t-press">
+        {onOpenWeekClose && isWeekCloseDay(today) && (
+          <button
+            type="button"
+            onClick={() => {
+              hapticFeedback.light();
+              onOpenWeekClose();
+            }}
+            className="w-full flex items-center gap-3 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-3 text-left cursor-pointer hover:border-[var(--border-strong)]"
+          >
+            <Target className="w-5 h-5 text-[var(--text-secondary)] shrink-0" aria-hidden />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold text-[var(--text-primary)]">Y la semana</span>
+              <span className="block text-[13px] text-[var(--text-secondary)]">Ver el resumen y elegir qué querés lograr la próxima.</span>
+            </span>
+            <ArrowRight className="w-4 h-4 text-[var(--text-tertiary)]" aria-hidden />
+          </button>
+        )}
+
+        <button type="button" onClick={save} disabled={saving} className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-[var(--on-accent)] text-[15px] font-semibold disabled:opacity-60 cursor-pointer t-press">
           {saving ? 'Guardando…' : 'Cerrar el día'}
         </button>
       </div>

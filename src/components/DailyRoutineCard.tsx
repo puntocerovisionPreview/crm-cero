@@ -35,6 +35,7 @@ export const DailyRoutineCard: React.FC = () => {
   const [editing, setEditing] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [newTitle, setNewTitle] = useState('');
+  const [invitacionAbierta, setInvitacionAbierta] = useState(false);
 
   // Copia siempre actualizada (también entre dos toques en el mismo instante)
   const itemsRef = useRef<RoutineItem[]>([]);
@@ -158,6 +159,16 @@ export const DailyRoutineCard: React.FC = () => {
 
   // Sin hábitos: invitación a armar la rutina
   if (allItems.length === 0) {
+    // Plegada por defecto: una línea que no le roba lugar a la lista del día
+    if (!invitacionAbierta) {
+      return (
+        <button type="button" onClick={() => setInvitacionAbierta(true)} className="mb-4 flex w-full items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-[var(--border-subtle)] px-4 py-2.5 text-left text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+          <Repeat className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+          <span className="flex-1">Armar tu rutina diaria (opcional)</span>
+          <Plus className="h-4 w-4 shrink-0" />
+        </button>
+      );
+    }
     return (
       <section className="mb-4 rounded-[var(--radius-card)] border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3">
         <div className="flex items-start gap-3">

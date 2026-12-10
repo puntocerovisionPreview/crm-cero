@@ -4384,6 +4384,7 @@ export default function App() {
         usdRate={effectiveUsdRate}
         onSavePayment={handleSaveProjectPayment}
         onDeletePayment={handleDeleteProjectPayment}
+        showToast={showToast}
       />
     );
   };
