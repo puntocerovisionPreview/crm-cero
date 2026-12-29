@@ -143,7 +143,20 @@ export function seTrae(ev: any, ignorados: Set<string>): boolean {
   if (ev.extendedProperties?.private?.ceroMeetingId) return false;
   if (ev.recurringEventId || ev.recurrence) return false;
   if (ignorados.has(ev.id)) return false;
+  // Sin título = evento privado o personal tuyo: Google no nos muestra el nombre y aparecía como "Reunión"
+  if (!String(ev.summary || '').trim()) return false;
   return !!ev.start?.dateTime;
+}
+
+/**
+ * Reunión traída de Google cuyo evento ya no está (lo borraste, lo moviste o cambiaste los días de la serie):
+ * queda huérfana y se saca del CRM. Solo las que están bien adentro de la ventana que se leyó de Google,
+ * sin cliente, sin terminar y que no creó el CRM. En tu Calendar no se toca nada.
+ */
+export function esTraidaHuerfana(m: MeetingDoc & { projectId?: string }, ev: any, desde: string, hasta: string): boolean {
+  if (!m.id.startsWith('gcal_') || m.completed || m.projectId || !m.date) return false;
+  if (!(m.date > desde && m.date < hasta)) return false;
+  return !ev || ev.status === 'cancelled';
 }
 
 /** Reunión traída de una repetición de Google, sin tocar: se saca del CRM (en tu Calendar queda igual) */
@@ -240,11 +253,12 @@ export async function runCalendarSync(db: Firestore, opts: { dryRun?: boolean } 
     }
   }
 
-  // 1a) Las repeticiones de Google que se trajeron antes (las "Reunión" de las 8:30) se sacan del CRM
+  // 1a) Las repeticiones de Google que se trajeron antes (las "Reunión" de las 8:30) y las huérfanas se sacan del CRM
   const eventoPorId = new Map(events.map((ev) => [ev.id, ev]));
   for (const m of [...meetings.values()]) {
-    const ev = m.googleEventId ? eventoPorId.get(m.googleEventId) : undefined;
-    if (!ev || !esRepeticionTraida(m as any, ev)) continue;
+    if (!m.googleEventId) continue;
+    const ev = eventoPorId.get(m.googleEventId);
+    if (!esRepeticionTraida(m as any, ev) && !esTraidaHuerfana(m as any, ev, from, to)) continue;
     stats.removedInCrm++;
     meetings.delete(m.id);
     if (!opts.dryRun) await db.collection('meetings').doc(m.id).delete();

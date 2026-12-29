@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deleteField } from 'firebase/firestore';
 import { aCampos } from '../src/utils/firestoreService';
-import { seTrae, esRepeticionTraida } from '../server/calendarSync';
+import { seTrae, esRepeticionTraida, esTraidaHuerfana } from '../server/calendarSync';
 
 describe('actualizar sin revivir lo borrado (09/12)', () => {
   it('abre los objetos campo por campo, como hacía el merge', () => {
@@ -18,7 +18,7 @@ describe('actualizar sin revivir lo borrado (09/12)', () => {
 });
 
 describe('Calendar: qué se trae de Google (09/12)', () => {
-  const ev = (x: any) => ({ id: 'e1', start: { dateTime: '2026-12-14T08:30:00-03:00' }, ...x });
+  const ev = (x: any) => ({ id: 'e1', summary: 'Turno con estudio', start: { dateTime: '2026-12-14T08:30:00-03:00' }, ...x });
   it('no trae los eventos que se repiten (las "Reunión" de las 8:30)', () => {
     expect(seTrae(ev({ recurringEventId: 'serie' }), new Set())).toBe(false);
   });
@@ -38,5 +38,22 @@ describe('Calendar: qué se trae de Google (09/12)', () => {
     expect(esRepeticionTraida({ id: 'gcal_abc_20261214', completed: true } as any, serie)).toBe(false);
     expect(esRepeticionTraida({ id: 'meet-1', completed: false } as any, serie)).toBe(false);
     expect(esRepeticionTraida({ id: 'gcal_x', completed: false } as any, ev({}))).toBe(false);
+  });
+  it('no trae eventos sin título (privados o personales: salían como "Reunión")', () => {
+    expect(seTrae(ev({ summary: undefined }), new Set())).toBe(false);
+    expect(seTrae(ev({ summary: '   ' }), new Set())).toBe(false);
+  });
+  it('saca del CRM las traídas cuyo evento ya no está en Google (29/12: serie con días cambiados)', () => {
+    const m = (x: any) => ({ id: 'gcal_serie_20270105T113000Z', date: '2027-01-05', completed: false, ...x }) as any;
+    expect(esTraidaHuerfana(m({}), undefined, '2026-12-28', '2027-02-27')).toBe(true);
+    expect(esTraidaHuerfana(m({}), ev({ status: 'cancelled' }), '2026-12-28', '2027-02-27')).toBe(true);
+    expect(esTraidaHuerfana(m({}), ev({}), '2026-12-28', '2027-02-27')).toBe(false);
+    // fuera o en el borde de la ventana leída: no se toca
+    expect(esTraidaHuerfana(m({ date: '2027-02-27' }), undefined, '2026-12-28', '2027-02-27')).toBe(false);
+    expect(esTraidaHuerfana(m({ date: '2026-12-28' }), undefined, '2026-12-28', '2027-02-27')).toBe(false);
+    // con cliente, terminada o creada por el CRM: no se toca
+    expect(esTraidaHuerfana(m({ projectId: 'p1' }), undefined, '2026-12-28', '2027-02-27')).toBe(false);
+    expect(esTraidaHuerfana(m({ completed: true }), undefined, '2026-12-28', '2027-02-27')).toBe(false);
+    expect(esTraidaHuerfana(m({ id: 'meet-1' }), undefined, '2026-12-28', '2027-02-27')).toBe(false);
   });
 });

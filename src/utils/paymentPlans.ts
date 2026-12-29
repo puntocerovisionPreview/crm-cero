@@ -810,7 +810,18 @@ export function reconcileCommitments(
 
 /** Compromisos del proyecto con su estado real (usar siempre esto en vez de project.paymentCommitments). */
 export function getReconciledCommitments(project: Project, incomes: IncomeRecord[] = []): FlexiblePaymentCommitment[] {
-  const commitments = project.paymentCommitments || [];
+  // Si hay acuerdo de cuotas, la fecha y el monto de cada compromiso salen del acuerdo (es lo que se edita;
+  // con Adrede la cuota 2 se movió al 02/01 en el acuerdo y el compromiso seguía en el 13/12).
+  const cuotas = project.billingAgreement?.installments || [];
+  const commitments = (project.paymentCommitments || []).map((c) => {
+    const cuota = cuotas.find((i) => i.id === c.id);
+    if (!cuota) return c;
+    return {
+      ...c,
+      dueDate: cuota.dueDate || c.dueDate,
+      amount: cuota.expectedAmount != null && Number(cuota.expectedAmount) > 0 ? Number(cuota.expectedAmount) : c.amount,
+    };
+  });
   if (commitments.length === 0) return [];
   const payments = getProjectPayments(project, incomes);
   const montoAcordado = Number(project.montoAcordado ?? project.estimatedPrice ?? 0);
